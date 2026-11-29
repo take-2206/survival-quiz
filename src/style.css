@@ -357,3 +357,54 @@ h1, h2, p { margin-top: 0; }
   .result-actions { flex-direction: column-reverse; }
   .page-header { margin-bottom: 22px; }
 }
+
+/* ===== Trò chơi ghép thẻ ===== */
+.match-setup h2, .match-result h2 { font-size: 1.05rem; margin: 22px 0 12px; }
+.match-count-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
+.match-count {
+  display: grid; gap: 2px; border: 1px solid #e1d5c9; border-radius: 16px; padding: 16px;
+  background: var(--paper); color: var(--ink); cursor: pointer; text-align: center;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.match-count:hover { transform: translateY(-2px); border-color: #b56f78; background: #f6e7e5; }
+.match-count strong { font-size: 1.6rem; }
+.match-count small { color: var(--muted); }
+
+.match-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.match-chip {
+  border: 1px solid #e1d5c9; border-radius: 999px; padding: 7px 13px; background: var(--paper);
+  color: var(--ink); font: inherit; font-size: 0.85rem; font-weight: 700;
+}
+button.match-chip { cursor: pointer; }
+.match-exit { margin-left: auto; }
+.match-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.match-card {
+  position: relative; display: flex; min-height: 84px; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; border: 2px solid transparent; border-radius: 14px; padding: 18px 8px 10px;
+  color: var(--ink); font: inherit; cursor: pointer; text-align: center; overflow-wrap: anywhere;
+  transition: transform 140ms ease, opacity 300ms ease, background 140ms ease, border-color 140ms ease;
+}
+.match-card.is-term { background: #f3dcc8; border-color: #e1c3a8; }
+.match-card.is-meaning { background: #dde4f3; border-color: #c3cde5; }
+.match-card:hover { transform: translateY(-2px); }
+.match-card.is-selected { border-color: #b56f78; box-shadow: 0 0 0 3px rgba(181, 111, 120, 0.25); }
+.match-card.is-wrong { background: #f1c9cc; border-color: #c9858c; animation: match-shake 400ms ease; }
+.match-card.is-matched { opacity: 0; transform: scale(0.88); pointer-events: none; }
+.match-tag { position: absolute; top: 6px; left: 8px; color: var(--muted); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em; }
+.match-main { font-size: 1.05rem; font-weight: 700; line-height: 1.25; }
+.match-sub { color: var(--muted); font-size: 0.72rem; }
+@keyframes match-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+.match-result { display: grid; gap: 4px; padding-top: 24px; }
+.match-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.match-stats div { display: grid; gap: 2px; border-radius: 16px; padding: 16px 8px; background: #f3e4df; text-align: center; }
+.match-stats strong { font-size: 1.5rem; }
+.match-stats small { color: var(--muted); }
+.match-wrong-list { display: grid; gap: 8px; }
+.match-wrong-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; border-radius: 12px; padding: 12px; background: #f3e4df; }
+.match-wrong-item small { color: var(--muted); font-weight: 400; }
+.match-result-actions { margin-top: 20px; }
+
+@media (min-width: 520px) { .match-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 820px) { .match-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .match-card.is-wrong { animation: none; } }

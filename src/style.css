@@ -273,7 +273,77 @@ h1, h2, p { margin-top: 0; }
 .data-notice { margin: 0 0 18px; border: 1px solid #d39ba0; border-radius: 12px; padding: 12px 15px; background: #f8e8e9; color: #75464a; line-height: 1.5; }
 .loading-screen { text-align: center; }
 
+.custom-words-card {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+  border: 1px dashed #cba6a1;
+  border-radius: 17px;
+  padding: 18px 20px;
+  background: #f8ecea;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+.custom-words-card:hover { transform: translateY(-2px); border-color: #b56f78; background: #f6e7e5; }
+.custom-words-card strong { display: block; font-size: 1.08rem; }
+.custom-words-card small { display: block; margin-top: 5px; color: var(--muted); line-height: 1.45; }
+
+.word-form {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 30px;
+  border: 1px solid rgba(167, 134, 116, 0.18);
+  border-radius: 20px;
+  padding: clamp(18px, 4vw, 28px);
+  background: var(--paper);
+  box-shadow: 0 18px 50px rgba(91, 66, 51, 0.08);
+}
+.word-form label { display: grid; gap: 6px; color: var(--muted); font-size: 0.84rem; font-weight: 700; }
+.word-form input {
+  width: 100%;
+  border: 1px solid #e1d5c9;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: #fffaf5;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.word-form input:focus { outline: 2px solid #d3979d; outline-offset: 1px; border-color: #d3979d; }
+.word-form .primary-button { justify-self: start; }
+.form-error { margin: 0; border-radius: 10px; padding: 10px 13px; background: #f8e8e9; color: #75464a; font-size: 0.88rem; }
+.lesson-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.typing-form { display: flex; gap: 10px; }
+.typing-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #e1d5c9;
+  border-radius: 12px;
+  padding: 14px 15px;
+  background: #fffaf5;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.1rem;
+}
+.typing-input:focus { outline: 2px solid #d3979d; outline-offset: 1px; border-color: #d3979d; }
+.typing-input:disabled { opacity: 1; }
+.custom-word-list { display: grid; gap: 4px; }
+.custom-word-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 34px; align-items: center; gap: 12px; border-radius: 12px; padding: 12px; background: #f3e4df; }
+.delete-word { width: 34px; height: 34px; border: 0; border-radius: 10px; background: transparent; color: #a36a70; cursor: pointer; }
+.delete-word:hover { background: #e6b2b7; color: #61444a; }
+
 @media (max-width: 600px) {
+  .custom-word-item { grid-template-columns: minmax(0, 1fr) 34px; gap: 6px 10px; }
+  .custom-word-item .study-meaning { grid-column: 1; }
+  .custom-word-item .delete-word { grid-column: 2; grid-row: 1 / span 2; }
+  .word-form .primary-button { justify-self: stretch; }
+  .lesson-buttons { flex-direction: column-reverse; }
+  .lesson-buttons button { width: 100%; }
+  .typing-form { flex-direction: column; }
   #app { padding: 20px 15px 42px; }
   .welcome-shell { margin-top: 5vh; padding: 28px 20px; border-radius: 22px; }
   .course-card { gap: 11px; padding: 17px 13px; }

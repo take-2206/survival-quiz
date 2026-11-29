@@ -1,8 +1,10 @@
 import "./style.css";
 import {
-  addCustomWord, buildCustomLesson, getChapterChallenge, getCourseChapters, getCourses, getCustomWords,
-  getLesson, getLessons, isTypedAnswerCorrect, removeCustomWord, setQuizData,
+  addCustomWord, buildCustomLesson, getChapterChallenge, getChapterPairs, getCourseChapters, getCourses,
+  getCustomWords, getLesson, getLessons, getNotebook, isTypedAnswerCorrect, removeCustomWord,
+  removeFromNotebook, setQuizData,
 } from "./quiz";
+import { renderMatchSetup } from "./match";
 import type { Course, CourseId, Lang, Lesson, Question } from "./quiz";
 import { getSupabaseConfigStatus, loadQuizData } from "./supabase";
 
@@ -145,11 +147,20 @@ function renderLessons(): void {
         <span class="card-arrow">→</span>
       </button>
     ` : ""}
+    ${course.id === "vocab" ? `
+      <button class="custom-words-card" id="open-notebook">
+        <span class="course-icon">📒</span>
+        <span class="course-copy"><strong>Sổ từ</strong>
+          <small>${getNotebook(lang).length ? `${getNotebook(lang).length} từ cần ôn · chơi ghép thẻ để nhớ lâu hơn` : "Từ ghép sai trong trò chơi sẽ được lưu ở đây"}</small></span>
+        <span class="card-arrow">→</span>
+      </button>
+    ` : ""}
     <div class="chapter-list">
       ${chapters.map((chapter, chapterIndex) => {
         const chapterDone = chapter.filter((unit) => isLessonComplete(unit.id)).length;
         const chapterComplete = chapterDone === chapter.length;
         const challengeDone = isLessonComplete(`${lang}-${course!.id}-challenge-${chapterIndex + 1}`);
+        const matchDone = isLessonComplete(`${lang}-vocab-match-${chapterIndex + 1}`);
         const start = chapterIndex * 10;
         return `
           <details class="chapter" ${chapterIndex === 0 ? "open" : ""}>
@@ -178,6 +189,15 @@ function renderLessons(): void {
                   <span class="card-arrow">${chapterComplete ? "→" : ""}</span>
                 </button>
               ` : ""}
+              ${course!.id === "vocab" ? `
+                <button class="chapter-challenge ${chapterComplete ? "is-unlocked" : "is-locked"} ${matchDone ? "is-complete" : ""}"
+                  data-match="${chapterIndex}" ${chapterComplete ? "" : "disabled"}>
+                  <span class="challenge-icon">${matchDone ? "✓" : chapterComplete ? "🃏" : "🔒"}</span>
+                  <span class="lesson-copy"><strong>${matchDone ? "Trò chơi ghép thẻ · Đã chơi" : "Trò chơi ghép thẻ"}</strong>
+                    <small>${chapterComplete ? "Ghép từ với nghĩa, bấm thẻ để nghe phát âm" : `Hoàn thành ${chapter.length - chapterDone} bài còn lại để mở`}</small></span>
+                  <span class="card-arrow">${chapterComplete ? "→" : ""}</span>
+                </button>
+              ` : ""}
             </div>
           </details>
         `;
@@ -186,6 +206,10 @@ function renderLessons(): void {
   `;
   document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", renderCourses);
   document.querySelector<HTMLButtonElement>("#open-custom")?.addEventListener("click", () => renderCustomWords());
+  document.querySelector<HTMLButtonElement>("#open-notebook")?.addEventListener("click", renderNotebook);
+  app.querySelectorAll<HTMLButtonElement>("[data-match]").forEach((button) => {
+    button.addEventListener("click", () => startChapterMatch(Number(button.dataset.match)));
+  });
   app.querySelectorAll<HTMLButtonElement>("[data-lesson]").forEach((button) => {
     button.addEventListener("click", () => {
       lesson = getLesson(button.dataset.lesson ?? "");
@@ -267,6 +291,71 @@ function renderCustomWords(message = "", draft: { text?: string; reading?: strin
     isChapterChallenge = false;
     isCustomLesson = true;
     if (lesson) renderLesson();
+  });
+}
+
+function startChapterMatch(chapterIndex: number): void {
+  if (!course) return;
+  const chapter = getCourseChapters(lang, course.id)[chapterIndex];
+  if (!chapter?.length || !chapter.every((unit) => isLessonComplete(unit.id))) return;
+  renderMatchSetup({
+    app,
+    lang,
+    pairs: getChapterPairs(lang, course.id, chapterIndex),
+    title: `Chặng ${chapterIndex + 1}`,
+    subtitle: `Ghép từ của ${chapter.length} bài trong Chặng ${chapterIndex + 1} với nghĩa tiếng Việt.`,
+    saveWrong: true,
+    onExit: renderLessons,
+    onFinish: () => completeLesson(`${lang}-vocab-match-${chapterIndex + 1}`),
+  });
+}
+
+function renderNotebook(): void {
+  const items = getNotebook(lang);
+  app.innerHTML = `
+    <header class="page-header">
+      <button class="back-button" id="back">← Danh sách bài</button>
+      <span class="header-tag">📒 Sổ từ</span>
+    </header>
+    <section class="page-intro compact-intro">
+      <p class="eyebrow">📒 SỔ TỪ</p>
+      <h1>Sổ từ</h1>
+      <p>Những từ bạn ghép sai trong trò chơi được lưu ở đây. Chơi lại để ôn: từ nào ghép đúng ngay lần chơi sẽ tự rời khỏi sổ.</p>
+    </section>
+    <section class="custom-word-list">
+      <div class="word-study-heading"><h2>${items.length} từ cần ôn</h2></div>
+      ${items.length ? `
+        <div class="word-study-list">
+          ${[...items].reverse().map((item) => `
+            <div class="custom-word-item">
+              <div class="study-word"><strong>${escapeHtml(item.term)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}</div>
+              <div class="study-meaning"><strong>${escapeHtml(item.meaning)}</strong></div>
+              <button class="delete-word" data-remove="${escapeHtml(item.term)}" aria-label="Xóa ${escapeHtml(item.term)} khỏi sổ">✕</button>
+            </div>
+          `).join("")}
+        </div>
+        <div class="lesson-action"><span>${items.length} từ</span><button class="primary-button" id="play-notebook">🃏 Chơi ghép thẻ <span>→</span></button></div>
+      ` : `<p class="study-hint">Sổ từ đang trống. Hãy chơi ghép thẻ ở cuối mỗi chặng.</p>`}
+    </section>
+  `;
+  document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", renderLessons);
+  app.querySelectorAll<HTMLButtonElement>("[data-remove]").forEach((button) => {
+    button.addEventListener("click", () => {
+      removeFromNotebook(lang, [button.dataset.remove ?? ""]);
+      renderNotebook();
+    });
+  });
+  document.querySelector<HTMLButtonElement>("#play-notebook")?.addEventListener("click", () => {
+    renderMatchSetup({
+      app,
+      lang,
+      pairs: getNotebook(lang),
+      title: "Sổ từ",
+      subtitle: "Ôn lại những từ bạn từng ghép sai.",
+      saveWrong: true,
+      clearMastered: true,
+      onExit: renderNotebook,
+    });
   });
 }
 

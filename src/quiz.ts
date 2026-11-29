@@ -70,6 +70,7 @@ export type Lesson = {
   studyItems?: { term: string; reading?: string; meaning: string; details?: string }[];
   practiceCount: number;
   questions: Question[];
+  typingQuestions?: Question[];
 };
 
 export type Course = {
@@ -129,6 +130,36 @@ function createChoice(
   };
 }
 
+function normalizeTyped(value: string, lang: Lang): string {
+  const base = value.normalize("NFKC").trim().toLocaleLowerCase();
+  return lang === "ja" ? base.replace(/\s+/g, "") : base.replace(/\s+/g, " ");
+}
+
+export function isTypedAnswerCorrect(question: Question, input: string, lang: Lang): boolean {
+  const typed = normalizeTyped(input, lang);
+  return typed !== "" && question.answers.some((answer) => normalizeTyped(answer, lang) === typed);
+}
+
+function typingQuestion(lang: Lang, word: Word): Question {
+  const explanation = [
+    `${word.text} nghĩa là “${word.vi}”.`,
+    word.reading ? `Cách đọc: ${word.reading}.` : "",
+    word.partOfSpeech ? `Từ loại: ${word.partOfSpeech}.` : "",
+    word.example ? `Ví dụ: ${word.example}` : "",
+  ].filter(Boolean).join(" ");
+  return {
+    kind: "typing",
+    label: "Từ vựng · Gõ đáp án",
+    prompt: word.vi,
+    sub: lang === "en"
+      ? `Gõ từ tiếng Anh · ${word.text.length} ký tự, bắt đầu bằng “${word.text[0]}”`
+      : "Gõ từ tiếng Nhật bằng kanji hoặc kana",
+    choices: [],
+    answers: [word.text, ...(word.reading ? [word.reading] : [])],
+    explanation,
+  };
+}
+
 function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
   const lessonId = `${lang}-vocab-${lessonNumber}`;
   const questions = shuffle(items).slice(0, 5).map((word) => {
@@ -160,6 +191,7 @@ function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
     })),
     practiceCount: questions.length,
     questions,
+    typingQuestions: shuffle(items).map((word) => typingQuestion(lang, word)),
   };
 }
 
@@ -346,6 +378,85 @@ export function getCourseChapters(lang: Lang, courseId: CourseId): Lesson[][] {
 export function getChapterChallenge(lang: Lang, courseId: CourseId, chapterIndex: number): Question[] {
   return getCourseChapters(lang, courseId)[chapterIndex]
     ?.flatMap((lesson) => shuffle(lesson.questions).slice(0, 2)) ?? [];
+}
+
+const CUSTOM_WORDS_KEY = "survival-quiz-custom-words";
+
+export type CustomWordInput = {
+  lang: Lang;
+  text: string;
+  reading?: string;
+  vi: string;
+  partOfSpeech?: string;
+  example?: string;
+};
+
+function readCustomWords(): Word[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(CUSTOM_WORDS_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is Word =>
+      typeof item?.id === "number" && (item.lang === "en" || item.lang === "ja")
+      && typeof item.text === "string" && typeof item.vi === "string");
+  } catch {
+    return [];
+  }
+}
+
+function writeCustomWords(items: Word[]): boolean {
+  try {
+    localStorage.setItem(CUSTOM_WORDS_KEY, JSON.stringify(items));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getCustomWords(lang: Lang): Word[] {
+  return readCustomWords().filter((word) => word.lang === lang);
+}
+
+export function addCustomWord(input: CustomWordInput): { ok: true } | { ok: false; error: string } {
+  const text = input.text.trim();
+  const vi = input.vi.trim();
+  if (!text || !vi) return { ok: false, error: "Hãy nhập cả từ và nghĩa tiếng Việt." };
+  const all = readCustomWords();
+  const key = text.toLocaleLowerCase();
+  if (all.some((word) => word.lang === input.lang && word.text.toLocaleLowerCase() === key)) {
+    return { ok: false, error: `Từ “${text}” đã có trong danh sách của bạn.` };
+  }
+  const word: Word = {
+    id: Date.now(),
+    lang: input.lang,
+    text,
+    reading: input.reading?.trim() || undefined,
+    meaning: "",
+    vi,
+    partOfSpeech: input.partOfSpeech?.trim() || undefined,
+    example: input.example?.trim() || undefined,
+  };
+  if (!writeCustomWords([...all, word])) {
+    return { ok: false, error: "Không lưu được: trình duyệt đang tắt bộ nhớ cục bộ." };
+  }
+  return { ok: true };
+}
+
+export function removeCustomWord(id: number): void {
+  writeCustomWords(readCustomWords().filter((word) => word.id !== id));
+}
+
+export function buildCustomLesson(lang: Lang): Lesson | undefined {
+  const items = getCustomWords(lang);
+  if (!items.length) return undefined;
+  const picked = shuffle(items).slice(0, 10);
+  const base = vocabLesson(lang, picked, 0);
+  return {
+    ...base,
+    id: `${lang}-custom-practice`,
+    title: "Từ của tôi",
+    subtitle: `${picked.length} từ do bạn thêm vào`,
+    explanation: "Đây là những từ bạn tự thêm. Đọc lại nghĩa, rồi luyện chọn nghĩa để ghi nhớ lâu hơn.",
+  };
 }
 
 export function getLesson(lessonId: string): Lesson | undefined {

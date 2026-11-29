@@ -391,6 +391,64 @@ export function getChapterChallenge(lang: Lang, courseId: CourseId, chapterIndex
     ?.flatMap((lesson) => shuffle(lesson.questions).slice(0, 2)) ?? [];
 }
 
+export type StudyPair = { term: string; reading?: string; meaning: string };
+
+export function getChapterPairs(lang: Lang, courseId: CourseId, chapterIndex: number): StudyPair[] {
+  const seenTerms = new Set<string>();
+  const seenMeanings = new Set<string>();
+  const result: StudyPair[] = [];
+  for (const lessonItem of getCourseChapters(lang, courseId)[chapterIndex] ?? []) {
+    for (const item of lessonItem.studyItems ?? []) {
+      const term = item.term.trim().toLocaleLowerCase();
+      const meaning = item.meaning.trim().toLocaleLowerCase();
+      if (!term || !meaning || seenTerms.has(term) || seenMeanings.has(meaning)) continue;
+      seenTerms.add(term);
+      seenMeanings.add(meaning);
+      result.push({ term: item.term, reading: item.reading, meaning: item.meaning });
+    }
+  }
+  return result;
+}
+
+const NOTEBOOK_KEY = "survival-quiz-notebook";
+
+type NotebookEntry = StudyPair & { lang: Lang };
+
+function readNotebook(): NotebookEntry[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(NOTEBOOK_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is NotebookEntry =>
+      (item?.lang === "en" || item?.lang === "ja") && typeof item.term === "string" && typeof item.meaning === "string");
+  } catch {
+    return [];
+  }
+}
+
+function writeNotebook(items: NotebookEntry[]): void {
+  try {
+    localStorage.setItem(NOTEBOOK_KEY, JSON.stringify(items));
+  } catch {
+    // Bỏ qua khi trình duyệt chặn bộ nhớ cục bộ.
+  }
+}
+
+export function getNotebook(lang: Lang): StudyPair[] {
+  return readNotebook().filter((item) => item.lang === lang).map(({ term, reading, meaning }) => ({ term, reading, meaning }));
+}
+
+export function addToNotebook(lang: Lang, pairs: StudyPair[]): void {
+  const all = readNotebook();
+  const known = new Set(all.filter((item) => item.lang === lang).map((item) => item.term));
+  const added = pairs.filter((pair) => !known.has(pair.term)).map((pair) => ({ ...pair, lang }));
+  if (added.length) writeNotebook([...all, ...added]);
+}
+
+export function removeFromNotebook(lang: Lang, terms: string[]): void {
+  const drop = new Set(terms);
+  writeNotebook(readNotebook().filter((item) => item.lang !== lang || !drop.has(item.term)));
+}
+
 const CUSTOM_WORDS_KEY = "survival-quiz-custom-words";
 
 export type CustomWordInput = {

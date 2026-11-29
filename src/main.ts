@@ -1,5 +1,8 @@
 import "./style.css";
-import { getChapterChallenge, getCourseChapters, getCourses, getLesson, getLessons, setQuizData } from "./quiz";
+import {
+  addCustomWord, buildCustomLesson, getChapterChallenge, getCourseChapters, getCourses, getCustomWords,
+  getLesson, getLessons, isTypedAnswerCorrect, removeCustomWord, setQuizData,
+} from "./quiz";
 import type { Course, CourseId, Lang, Lesson, Question } from "./quiz";
 import { getSupabaseConfigStatus, loadQuizData } from "./supabase";
 
@@ -16,6 +19,8 @@ let lastAnswerCorrect = false;
 let selectedAnswer = "";
 let dataNotice = "";
 let isChapterChallenge = false;
+let isCustomLesson = false;
+let practiceMode: "choice" | "typing" = "choice";
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -132,6 +137,14 @@ function renderLessons(): void {
       <h1>Các bài học</h1>
       <p>Đã hoàn thành ${completed} trên ${lessons.length} bài. Chọn một bài để xem nội dung.</p>
     </section>
+    ${course.id === "vocab" ? `
+      <button class="custom-words-card" id="open-custom">
+        <span class="course-icon">✍️</span>
+        <span class="course-copy"><strong>Từ của tôi</strong>
+          <small>${getCustomWords(lang).length ? `${getCustomWords(lang).length} từ bạn đã thêm · luyện tập hoặc thêm từ mới` : "Tự nhập từ bạn muốn học rồi luyện tập"}</small></span>
+        <span class="card-arrow">→</span>
+      </button>
+    ` : ""}
     <div class="chapter-list">
       ${chapters.map((chapter, chapterIndex) => {
         const chapterDone = chapter.filter((unit) => isLessonComplete(unit.id)).length;
@@ -172,15 +185,88 @@ function renderLessons(): void {
     </div>
   `;
   document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", renderCourses);
+  document.querySelector<HTMLButtonElement>("#open-custom")?.addEventListener("click", () => renderCustomWords());
   app.querySelectorAll<HTMLButtonElement>("[data-lesson]").forEach((button) => {
     button.addEventListener("click", () => {
       lesson = getLesson(button.dataset.lesson ?? "");
       isChapterChallenge = false;
+      isCustomLesson = false;
       if (lesson) renderLesson();
     });
   });
   app.querySelectorAll<HTMLButtonElement>("[data-challenge]").forEach((button) => {
     button.addEventListener("click", () => startChapterChallenge(Number(button.dataset.challenge)));
+  });
+}
+
+function renderCustomWords(message = "", draft: { text?: string; reading?: string; vi?: string; pos?: string; example?: string } = {}): void {
+  const items = getCustomWords(lang);
+  const isJa = lang === "ja";
+  app.innerHTML = `
+    <header class="page-header">
+      <button class="back-button" id="back">← Danh sách bài</button>
+      <span class="header-tag">${isJa ? "🇯🇵 Từ của tôi" : "🇬🇧 Từ của tôi"}</span>
+    </header>
+    <section class="page-intro compact-intro">
+      <p class="eyebrow">✍️ NHẬP TỪ</p>
+      <h1>Từ của tôi</h1>
+      <p>Thêm từ bạn gặp hằng ngày, sau đó luyện chọn nghĩa. Danh sách được lưu ngay trên trình duyệt này.</p>
+    </section>
+    <form class="word-form" id="word-form" autocomplete="off">
+      <label>${isJa ? "Từ (kanji / kana)" : "Từ tiếng Anh"}<input name="text" required value="${escapeHtml(draft.text ?? "")}" placeholder="${isJa ? "例: 懸念" : "e.g. deadline"}" /></label>
+      ${isJa ? `<label>Cách đọc<input name="reading" value="${escapeHtml(draft.reading ?? "")}" placeholder="けねん" /></label>` : `<label>Từ loại (không bắt buộc)<input name="pos" value="${escapeHtml(draft.pos ?? "")}" placeholder="noun, verb…" /></label>`}
+      <label>Nghĩa tiếng Việt<input name="vi" required value="${escapeHtml(draft.vi ?? "")}" placeholder="${isJa ? "lo ngại" : "hạn chót"}" /></label>
+      <label>Câu ví dụ (không bắt buộc)<input name="example" value="${escapeHtml(draft.example ?? "")}" /></label>
+      ${message ? `<p class="form-error" role="alert">${escapeHtml(message)}</p>` : ""}
+      <button class="primary-button" type="submit">Thêm từ <span>＋</span></button>
+    </form>
+    <section class="custom-word-list">
+      <div class="word-study-heading"><h2>${items.length} từ đã thêm</h2>${items.length ? "<span>Luyện tập tối đa 10 từ ngẫu nhiên</span>" : ""}</div>
+      ${items.length ? `
+        <div class="word-study-list">
+          ${[...items].reverse().map((item) => `
+            <div class="custom-word-item">
+              <div class="study-word"><strong>${escapeHtml(item.text)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}</div>
+              <div class="study-meaning"><strong>${escapeHtml(item.vi)}</strong>${item.example ? `<small>${escapeHtml(item.example)}</small>` : ""}</div>
+              <button class="delete-word" data-delete="${item.id}" aria-label="Xóa từ ${escapeHtml(item.text)}">✕</button>
+            </div>
+          `).join("")}
+        </div>
+        <div class="lesson-action"><span>${items.length} từ</span><button class="primary-button" id="practice-custom">Luyện tập từ của tôi <span>→</span></button></div>
+      ` : `<p class="study-hint">Chưa có từ nào. Hãy thêm từ đầu tiên ở trên.</p>`}
+    </section>
+  `;
+  document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", renderLessons);
+  document.querySelector<HTMLFormElement>("#word-form")!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget as HTMLFormElement);
+    const field = (name: string) => String(data.get(name) ?? "");
+    const result = addCustomWord({
+      lang,
+      text: field("text"),
+      reading: field("reading"),
+      vi: field("vi"),
+      partOfSpeech: field("pos"),
+      example: field("example"),
+    });
+    if (result.ok) {
+      renderCustomWords();
+      document.querySelector<HTMLInputElement>("input[name=text]")?.focus();
+    } else {
+      renderCustomWords(result.error, { text: field("text"), reading: field("reading"), vi: field("vi"), pos: field("pos"), example: field("example") });
+    }
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-delete]").forEach((button) => {
+    button.addEventListener("click", () => {
+      removeCustomWord(Number(button.dataset.delete));
+      renderCustomWords();
+    });
+  });
+  document.querySelector<HTMLButtonElement>("#practice-custom")?.addEventListener("click", () => {
+    lesson = buildCustomLesson(lang);
+    isChapterChallenge = false;
+    isCustomLesson = true;
+    if (lesson) renderLesson();
   });
 }
 
@@ -192,6 +278,7 @@ function startChapterChallenge(chapterIndex: number): void {
   if (!questions.length) return;
 
   isChapterChallenge = true;
+  isCustomLesson = false;
   lesson = {
     id: `${lang}-${course.id}-challenge-${chapterIndex + 1}`,
     course: course.id,
@@ -243,16 +330,35 @@ function renderLesson(): void {
       `}
       <div class="lesson-action">
         <span>${lesson.studyItems?.length ? `${lesson.studyItems.length} từ mới · ` : ""}${lesson.practiceCount} câu luyện tập</span>
-        <button class="primary-button" id="start-practice">${done ? "Ôn tập lại" : "Bắt đầu luyện tập"} <span>→</span></button>
+        <div class="lesson-buttons">
+          ${lesson.typingQuestions?.length ? `<button class="secondary-button" id="start-typing">⌨️ Luyện gõ đáp án</button>` : ""}
+          <button class="primary-button" id="start-practice">${done ? "Ôn tập lại" : "Bắt đầu luyện tập"} <span>→</span></button>
+        </div>
       </div>
     </article>
   `;
-  document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", renderLessons);
-  document.querySelector<HTMLButtonElement>("#start-practice")!.addEventListener("click", startPractice);
+  document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", () => {
+    if (isCustomLesson) renderCustomWords();
+    else renderLessons();
+  });
+  document.querySelector<HTMLButtonElement>("#start-practice")!.addEventListener("click", () => startPractice());
+  document.querySelector<HTMLButtonElement>("#start-typing")?.addEventListener("click", startTypingPractice);
+}
+
+function startTypingPractice(): void {
+  if (!lesson?.typingQuestions?.length) return;
+  practiceMode = "typing";
+  questions = [...lesson.typingQuestions];
+  questionIndex = 0;
+  correctCount = 0;
+  answered = false;
+  selectedAnswer = "";
+  renderPractice();
 }
 
 function startPractice(): void {
   if (!lesson) return;
+  practiceMode = "choice";
   questions = [...lesson.questions];
   questionIndex = 0;
   correctCount = 0;
@@ -277,16 +383,24 @@ function renderPractice(): void {
       <p class="eyebrow">${escapeHtml(question.label)}</p>
       ${question.sub ? `<p class="question-sub">${escapeHtml(question.sub)}</p>` : ""}
       <h1 class="practice-prompt">${escapeHtml(question.prompt)}</h1>
+      ${question.kind === "typing" ? `
+        <form class="typing-form" id="typing-form" autocomplete="off">
+          <input id="typing-input" class="typing-input ${answered ? (lastAnswerCorrect ? "answer-correct" : "answer-incorrect") : ""}"
+            value="${answered ? escapeHtml(selectedAnswer) : ""}" ${answered ? "disabled" : ""}
+            placeholder="Gõ đáp án…" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          ${answered ? "" : `<button class="primary-button" type="submit">Kiểm tra</button>`}
+        </form>
+      ` : `
       <div class="answer-list">
         ${question.choices.map((choice) => `
           <button class="answer-option" data-answer="${escapeHtml(choice)}" ${answered ? "disabled" : ""}>
             <span class="option-marker"></span>${escapeHtml(choice)}
           </button>
         `).join("")}
-      </div>
+      </div>`}
       ${answered ? `
         <section class="answer-feedback ${lastAnswerCorrect ? "feedback-correct" : "feedback-wrong"}">
-          <strong>${lastAnswerCorrect ? "Đúng rồi! ✨" : `Chưa đúng. Đáp án là: ${escapeHtml(question.answers[0])}`}</strong>
+          <strong>${lastAnswerCorrect ? "Đúng rồi! ✨" : `Chưa đúng. Đáp án là: ${escapeHtml(question.answers.join(" / "))}`}</strong>
           <p>${escapeHtml(question.explanation)}</p>
           <button class="primary-button" id="next-question">${questionIndex + 1 === questions.length ? "Xem kết quả" : "Câu tiếp theo"} <span>→</span></button>
         </section>
@@ -301,6 +415,12 @@ function renderPractice(): void {
     app.querySelectorAll<HTMLButtonElement>("[data-answer]").forEach((button) => {
       button.addEventListener("click", () => answerQuestion(button.dataset.answer ?? ""));
     });
+    const input = document.querySelector<HTMLInputElement>("#typing-input");
+    document.querySelector<HTMLFormElement>("#typing-form")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (input?.value.trim()) answerQuestion(input.value);
+    });
+    input?.focus();
   } else {
     document.querySelector<HTMLButtonElement>("#next-question")!.addEventListener("click", () => {
       questionIndex++;
@@ -309,7 +429,7 @@ function renderPractice(): void {
       else renderPractice();
     });
     const correctAnswer = question.answers[0];
-    app.querySelectorAll<HTMLButtonElement>("[data-answer]").forEach((button) => {
+    if (question.kind === "choice") app.querySelectorAll<HTMLButtonElement>("[data-answer]").forEach((button) => {
       if (button.dataset.answer === correctAnswer) button.classList.add("answer-correct");
       else if (button.dataset.answer === selectedAnswer) button.classList.add("answer-incorrect");
     });
@@ -319,7 +439,9 @@ function renderPractice(): void {
 function answerQuestion(answer: string): void {
   if (answered) return;
   const question = questions[questionIndex];
-  lastAnswerCorrect = question.answers.includes(answer);
+  lastAnswerCorrect = question.kind === "typing"
+    ? isTypedAnswerCorrect(question, answer, lang)
+    : question.answers.includes(answer);
   selectedAnswer = answer;
   if (lastAnswerCorrect) correctCount++;
   answered = true;
@@ -330,7 +452,7 @@ function renderLessonResult(): void {
   if (!lesson) return renderLessons();
   const percent = Math.round(correctCount / questions.length * 100);
   const passed = percent >= 70;
-  if (passed) completeLesson(lesson.id);
+  if (passed && practiceMode === "choice") completeLesson(lesson.id);
   app.innerHTML = `
     <header class="page-header">
       <button class="back-button" id="back">← Bài học</button>
@@ -340,7 +462,7 @@ function renderLessonResult(): void {
       <div class="result-icon">${passed ? "🎉" : "🌱"}</div>
       <p class="eyebrow">${passed ? (isChapterChallenge ? "HOÀN THÀNH BÀI TỔNG HỢP" : "HOÀN THÀNH BÀI HỌC") : "CỨ LUYỆN TẬP THÊM"}</p>
       <h1>${correctCount}/${questions.length} câu đúng</h1>
-      <p>${passed ? (isChapterChallenge ? "Bạn đã hoàn thành phần ôn tập tổng hợp của chặng này." : "Bạn đã nắm được phần chính. Bài học đã được đánh dấu hoàn thành.") : "Bạn cần đúng ít nhất 70% để hoàn thành. Xem lại phần giải thích rồi thử lại nhé."}</p>
+      <p>${practiceMode === "typing" ? (passed ? "Bạn gõ khá chính xác! Bài luyện gõ không tính vào tiến độ, hãy làm thêm bài chọn nghĩa để hoàn thành bài học." : "Cần đúng ít nhất 70% để đạt. Xem lại danh sách từ rồi thử lại nhé.") : passed ? (isChapterChallenge ? "Bạn đã hoàn thành phần ôn tập tổng hợp của chặng này." : "Bạn đã nắm được phần chính. Bài học đã được đánh dấu hoàn thành.") : "Bạn cần đúng ít nhất 70% để hoàn thành. Xem lại phần giải thích rồi thử lại nhé."}</p>
       <div class="result-actions">
         <button class="secondary-button" id="retry">Làm lại</button>
         <button class="primary-button" id="lesson-list">Danh sách bài <span>→</span></button>
@@ -351,8 +473,14 @@ function renderLessonResult(): void {
     if (isChapterChallenge) renderLessons();
     else renderLesson();
   });
-  document.querySelector<HTMLButtonElement>("#retry")!.addEventListener("click", startPractice);
-  document.querySelector<HTMLButtonElement>("#lesson-list")!.addEventListener("click", renderLessons);
+  document.querySelector<HTMLButtonElement>("#retry")!.addEventListener("click", () => {
+    if (practiceMode === "typing") startTypingPractice();
+    else startPractice();
+  });
+  document.querySelector<HTMLButtonElement>("#lesson-list")!.addEventListener("click", () => {
+    if (isCustomLesson) renderCustomWords();
+    else renderLessons();
+  });
 }
 
 async function boot(): Promise<void> {

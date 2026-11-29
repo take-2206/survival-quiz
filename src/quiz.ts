@@ -242,6 +242,17 @@ function grammarExerciseLesson(lang: Lang, items: Grammar[], lessonNumber: numbe
     examples: items.slice(0, 3).map((item) => `${item.sentence} → ${item.answer}`),
     practiceCount: questions.length,
     questions,
+    typingQuestions: shuffle(items).map((item) => ({
+      kind: "typing" as const,
+      label: "Ngữ pháp · Gõ vào chỗ trống",
+      prompt: item.sentence,
+      sub: item.translation ? `Gõ phần còn thiếu · Nghĩa: ${item.translation}` : "Gõ phần còn thiếu trong câu",
+      choices: [],
+      answers: [item.answer],
+      explanation: item.translation
+        ? `Đáp án là “${item.answer}”. ${item.translation}`
+        : `Đáp án là “${item.answer}”. Đọc lại cả câu để kiểm tra cấu trúc.`,
+    })),
   };
 }
 

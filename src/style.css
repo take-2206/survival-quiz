@@ -94,7 +94,6 @@ h1, h2, p { margin-top: 0; }
   background: #f3e4df;
 }
 
-.language-icon, .course-icon { flex: 0 0 48px; font-size: 2rem; text-align: center; }
 .language-card strong, .course-copy strong, .lesson-copy strong { display: block; font-size: 1.08rem; }
 .language-card small, .course-copy small, .lesson-copy small { display: block; margin-top: 5px; color: var(--muted); line-height: 1.45; }
 .card-arrow { margin-left: auto; color: #b56f78; font-size: 1.3rem; }

@@ -85,12 +85,12 @@ function renderLanguages(): void {
       ${dataNotice ? `<p class="data-notice">${escapeHtml(dataNotice)}</p>` : ""}
       <div class="language-grid">
         <button class="language-card" id="lang-en">
-          <span class="language-icon">🇬🇧</span>
+         
           <span><strong>Tiếng Anh</strong><small>Từ vựng TOEIC</small></span>
           <span class="card-arrow">→</span>
         </button>
         <button class="language-card" id="lang-ja">
-          <span class="language-icon">🇯🇵</span>
+          
           <span><strong>Tiếng Nhật</strong><small>Từ vựng và ngữ pháp N1</small></span>
           <span class="card-arrow">→</span>
         </button>
@@ -297,11 +297,11 @@ function renderCustomWords(message = "", draft: { text?: string; reading?: strin
       partOfSpeech: field("pos"),
       example: field("example"),
     });
-    if (result.ok) {
+    if (result.ok === false) {
+      renderCustomWords(result.error, { text: field("text"), reading: field("reading"), vi: field("vi"), pos: field("pos"), example: field("example") });
+    } else {
       renderCustomWords();
       document.querySelector<HTMLInputElement>("input[name=text]")?.focus();
-    } else {
-      renderCustomWords(result.error, { text: field("text"), reading: field("reading"), vi: field("vi"), pos: field("pos"), example: field("example") });
     }
   });
   app.querySelectorAll<HTMLButtonElement>("[data-delete]").forEach((button) => {

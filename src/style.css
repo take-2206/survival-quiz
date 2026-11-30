@@ -337,7 +337,6 @@ h1, h2, p { margin-top: 0; }
   width: 100%;
   align-items: center;
   gap: 16px;
-  margin-bottom: 14px;
   border: 1px dashed #cba6a1;
   border-radius: 17px;
   padding: 18px 20px;
@@ -350,6 +349,7 @@ h1, h2, p { margin-top: 0; }
 .custom-words-card:hover { transform: translateY(-2px); border-color: #b56f78; background: #f6e7e5; }
 .custom-words-card strong { display: block; font-size: 1.08rem; }
 .custom-words-card small { display: block; margin-top: 5px; color: var(--muted); line-height: 1.45; }
+.lesson-shortcuts-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
 
 .word-form {
   display: grid;
@@ -402,6 +402,7 @@ h1, h2, p { margin-top: 0; }
   .word-form .primary-button { justify-self: stretch; }
   .lesson-buttons { flex-direction: column-reverse; }
   .lesson-buttons button { width: 100%; }
+  .lesson-shortcuts-row { grid-template-columns: 1fr; }
   .typing-form { flex-direction: column; }
   #app { padding: 20px 15px 42px; }
   .welcome-shell { margin-top: 5vh; padding: 28px 20px; border-radius: 22px; }

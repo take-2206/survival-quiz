@@ -162,20 +162,20 @@ function renderLessons(): void {
       <p>Đã hoàn thành ${completed} trên ${lessons.length} bài. Chọn một bài để xem nội dung.</p>
     </section>
     ${course.id === "vocab" ? `
-      <button class="custom-words-card" id="open-custom">
-        <span class="course-icon">✍️</span>
-        <span class="course-copy"><strong>Từ của tôi</strong>
-          <small>${getCustomWords(lang).length ? `${getCustomWords(lang).length} từ bạn đã thêm · luyện tập hoặc thêm từ mới` : "Tự nhập từ bạn muốn học rồi luyện tập"}</small></span>
-        <span class="card-arrow">→</span>
-      </button>
-    ` : ""}
-    ${course.id === "vocab" ? `
-      <button class="custom-words-card" id="open-notebook">
-        <span class="course-icon">📒</span>
-        <span class="course-copy"><strong>Sổ từ</strong>
-          <small>${getNotebook(lang).length ? `${getNotebook(lang).length} từ cần ôn · chơi ghép thẻ để nhớ lâu hơn` : "Từ ghép sai trong trò chơi sẽ được lưu ở đây"}</small></span>
-        <span class="card-arrow">→</span>
-      </button>
+      <div class="lesson-shortcuts-row">
+        <button class="custom-words-card" id="open-custom">
+          <span class="course-icon">✍️</span>
+          <span class="course-copy"><strong>Từ của tôi</strong>
+            <small>${getCustomWords(lang).length ? `${getCustomWords(lang).length} từ bạn đã thêm · luyện tập hoặc thêm từ mới` : "Tự nhập từ bạn muốn học rồi luyện tập"}</small></span>
+          <span class="card-arrow">→</span>
+        </button>
+        <button class="custom-words-card" id="open-notebook">
+          <span class="course-icon">📒</span>
+          <span class="course-copy"><strong>Sổ từ</strong>
+            <small>${getNotebook(lang).length ? `${getNotebook(lang).length} từ cần ôn · chơi ghép thẻ để nhớ lâu hơn` : "Từ ghép sai trong trò chơi sẽ được lưu ở đây"}</small></span>
+          <span class="card-arrow">→</span>
+        </button>
+      </div>
     ` : ""}
     <div class="chapter-list">
       ${chapters.map((chapter, chapterIndex) => {

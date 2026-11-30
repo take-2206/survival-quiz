@@ -1,4 +1,4 @@
-import type { Grammar, GrammarPoint, QuizData, ReadingItem, Word } from "./quiz";
+import type { Grammar, GrammarPoint, Lang, QuizData, ReadingItem, Word } from "./quiz";
 
 const projectUrl = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, "");
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -236,6 +236,40 @@ export async function loadQuizData(): Promise<QuizData> {
   }));
 
   return { words, grammar, grammarPoints, readings };
+}
+
+export async function saveWordStudyEdits(input: {
+  id: number;
+  lang: Lang;
+  vi: string;
+  reading?: string;
+}): Promise<void> {
+  if (!projectUrl || !publishableKey) {
+    throw new Error("Chưa cấu hình Supabase nên chưa thể lưu chỉnh sửa.");
+  }
+
+  const table = input.lang === "ja" ? "n1_vocab" : "toeic_vocab";
+  const url = new URL(`${projectUrl}/rest/v1/${table}`);
+  url.searchParams.set("id", `eq.${input.id}`);
+
+  const body = input.lang === "ja"
+    ? { m: input.vi.trim(), r: input.reading?.trim() || null }
+    : { vi: input.vi.trim() };
+
+  const response = await fetch(url, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+      apikey: publishableKey,
+      Authorization: `Bearer ${publishableKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Không lưu được chỉnh sửa lên Supabase (${response.status}).`);
+  }
 }
 
 export function getSupabaseConfigStatus(): boolean {

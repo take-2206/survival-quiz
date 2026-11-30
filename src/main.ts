@@ -2,11 +2,11 @@ import "./style.css";
 import {
   addCustomWord, buildCustomLesson, getChapterChallenge, getChapterPairs, getCourseChapters, getCourses,
   getCustomWords, getLesson, getLessons, getNotebook, isTypedAnswerCorrect, removeCustomWord,
-  removeFromNotebook, setQuizData,
+  removeFromNotebook, setQuizData, updateWordStudyFields,
 } from "./quiz";
 import { renderMatchSetup } from "./match";
 import type { Course, CourseId, Lang, Lesson, Question } from "./quiz";
-import { getSupabaseConfigStatus, loadQuizData } from "./supabase";
+import { getSupabaseConfigStatus, loadQuizData, saveWordStudyEdits } from "./supabase";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -22,7 +22,9 @@ let selectedAnswer = "";
 let dataNotice = "";
 let isChapterChallenge = false;
 let isCustomLesson = false;
-let practiceMode: "choice" | "typing" = "choice";
+let lessonNotice = "";
+let lessonNoticeTone: "success" | "error" = "success";
+let editingStudyItemKey = "";
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -215,6 +217,8 @@ function renderLessons(): void {
       lesson = getLesson(button.dataset.lesson ?? "");
       isChapterChallenge = false;
       isCustomLesson = false;
+      lessonNotice = "";
+      editingStudyItemKey = "";
       if (lesson) renderLesson();
     });
   });
@@ -245,7 +249,7 @@ function renderCustomWords(message = "", draft: { text?: string; reading?: strin
       <button class="primary-button" type="submit">Thêm từ <span>＋</span></button>
     </form>
     <section class="custom-word-list">
-      <div class="word-study-heading"><h2>${items.length} từ đã thêm</h2>${items.length ? "<span>Luyện tập tối đa 10 từ ngẫu nhiên</span>" : ""}</div>
+      <div class="word-study-heading"><h2>${items.length} từ đã thêm</h2>${items.length ? "<span>Mỗi lượt luyện gồm 10 từ ngẫu nhiên (nếu danh sách đủ)</span>" : ""}</div>
       ${items.length ? `
         <div class="word-study-list">
           ${[...items].reverse().map((item) => `
@@ -384,6 +388,7 @@ function startChapterChallenge(chapterIndex: number): void {
 function renderLesson(): void {
   if (!lesson) return renderLessons();
   const done = isLessonComplete(lesson.id);
+  const allowRemoteEdit = course?.id === "vocab" && !isCustomLesson;
   app.innerHTML = `
     <header class="page-header">
       <button class="back-button" id="back">← Danh sách bài</button>
@@ -397,15 +402,44 @@ function renderLesson(): void {
         <h2>💡 Ý chính</h2>
         <p>${escapeHtml(lesson.explanation)}</p>
       </section>
+      ${lessonNotice ? `<p class="inline-notice ${lessonNoticeTone === "success" ? "is-success" : "is-error"}">${escapeHtml(lessonNotice)}</p>` : ""}
       ${lesson.studyItems?.length ? `
         <section class="word-study">
-          <div class="word-study-heading"><h2>${lesson.studyItems.length} từ mới</h2><span>Đọc trước khi luyện</span></div>
+          <div class="word-study-heading"><h2>${lesson.studyItems.length} từ mới</h2><span>${allowRemoteEdit ? "Đọc trước khi luyện · Có thể chỉnh sửa và lưu" : "Đọc trước khi luyện"}</span></div>
           <div class="word-study-list">
             ${lesson.studyItems.map((item, index) => `
               <div class="word-study-item">
                 <span class="study-index">${String(index + 1).padStart(2, "0")}</span>
                 <div class="study-word"><strong>${escapeHtml(item.term)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}</div>
-                <div class="study-meaning"><strong>${escapeHtml(item.meaning)}</strong>${item.details ? `<small>${escapeHtml(item.details)}</small>` : ""}</div>
+                ${allowRemoteEdit ? (() => {
+                  const itemKey = `${item.lang}-${item.id}`;
+                  const isEditing = editingStudyItemKey === itemKey;
+                  return isEditing ? `
+                  <form class="study-edit-form" data-study-edit="${item.id}" data-lang="${item.lang}" autocomplete="off">
+                    <label>Nghĩa tiếng Việt
+                      <input name="vi" required value="${escapeHtml(item.meaning)}" />
+                    </label>
+                    ${item.lang === "ja" ? `
+                      <label>Cách đọc
+                        <input name="reading" value="${escapeHtml(item.reading ?? "")}" placeholder="Có thể để trống" />
+                      </label>
+                    ` : ""}
+                    <div class="study-edit-actions">
+                      <button class="secondary-button" type="submit">Lưu</button>
+                      <button class="secondary-button" type="button" data-cancel-edit="${itemKey}">Hủy</button>
+                      <span class="study-edit-status" aria-live="polite"></span>
+                    </div>
+                    ${item.details ? `<small class="study-edit-details">${escapeHtml(item.details)}</small>` : ""}
+                  </form>
+                ` : `
+                  <div class="study-meaning-view">
+                    <div class="study-meaning"><strong>${escapeHtml(item.meaning)}</strong>${item.details ? `<small>${escapeHtml(item.details)}</small>` : ""}</div>
+                    <button class="edit-study-button" type="button" data-edit-study="${itemKey}" aria-label="Chỉnh sửa ${escapeHtml(item.term)}">✎</button>
+                  </div>
+                `;
+                })() : `
+                  <div class="study-meaning"><strong>${escapeHtml(item.meaning)}</strong>${item.details ? `<small>${escapeHtml(item.details)}</small>` : ""}</div>
+                `}
               </div>
             `).join("")}
           </div>
@@ -420,7 +454,6 @@ function renderLesson(): void {
       <div class="lesson-action">
         <span>${lesson.studyItems?.length ? `${lesson.studyItems.length} từ mới · ` : ""}${lesson.practiceCount} câu luyện tập</span>
         <div class="lesson-buttons">
-          ${lesson.typingQuestions?.length ? `<button class="secondary-button" id="start-typing">⌨️ Luyện gõ đáp án</button>` : ""}
           <button class="primary-button" id="start-practice">${done ? "Ôn tập lại" : "Bắt đầu luyện tập"} <span>→</span></button>
         </div>
       </div>
@@ -431,24 +464,66 @@ function renderLesson(): void {
     else renderLessons();
   });
   document.querySelector<HTMLButtonElement>("#start-practice")!.addEventListener("click", () => startPractice());
-  document.querySelector<HTMLButtonElement>("#start-typing")?.addEventListener("click", startTypingPractice);
-}
+  app.querySelectorAll<HTMLButtonElement>("[data-edit-study]").forEach((button) => {
+    button.addEventListener("click", () => {
+      editingStudyItemKey = button.dataset.editStudy ?? "";
+      renderLesson();
+    });
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-cancel-edit]").forEach((button) => {
+    button.addEventListener("click", () => {
+      editingStudyItemKey = "";
+      renderLesson();
+    });
+  });
+  app.querySelectorAll<HTMLFormElement>("[data-study-edit]").forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const formEl = event.currentTarget as HTMLFormElement;
+      const id = Number(formEl.dataset.studyEdit);
+      const itemLang = formEl.dataset.lang as Lang;
+      const data = new FormData(formEl);
+      const vi = String(data.get("vi") ?? "").trim();
+      const reading = String(data.get("reading") ?? "").trim();
+      const saveButton = formEl.querySelector<HTMLButtonElement>("button[type=submit]");
+      const status = formEl.querySelector<HTMLSpanElement>(".study-edit-status");
+      if (!vi) {
+        if (status) {
+          status.textContent = "Nghĩa tiếng Việt không được để trống.";
+          status.className = "study-edit-status is-error";
+        }
+        return;
+      }
 
-function startTypingPractice(): void {
-  if (!lesson?.typingQuestions?.length) return;
-  practiceMode = "typing";
-  questions = [...lesson.typingQuestions];
-  questionIndex = 0;
-  correctCount = 0;
-  answered = false;
-  selectedAnswer = "";
-  renderPractice();
+      if (saveButton) saveButton.disabled = true;
+      if (status) {
+        status.textContent = "Đang lưu...";
+        status.className = "study-edit-status";
+      }
+
+      try {
+        await saveWordStudyEdits({ id, lang: itemLang, vi, reading });
+        updateWordStudyFields({ id, lang: itemLang, vi, reading });
+        if (lesson) lesson = getLesson(lesson.id) ?? lesson;
+        editingStudyItemKey = "";
+        lessonNotice = "Đã lưu chỉnh sửa từ vựng lên Supabase.";
+        lessonNoticeTone = "success";
+        renderLesson();
+      } catch (error) {
+        if (status) {
+          status.textContent = error instanceof Error ? error.message : "Lưu thất bại.";
+          status.className = "study-edit-status is-error";
+        }
+      } finally {
+        if (saveButton) saveButton.disabled = false;
+      }
+    });
+  });
 }
 
 function startPractice(): void {
   if (!lesson) return;
-  practiceMode = "choice";
-  questions = [...lesson.questions];
+  questions = [...lesson.questions, ...(lesson.typingQuestions ?? [])];
   questionIndex = 0;
   correctCount = 0;
   answered = false;
@@ -541,7 +616,7 @@ function renderLessonResult(): void {
   if (!lesson) return renderLessons();
   const percent = Math.round(correctCount / questions.length * 100);
   const passed = percent >= 70;
-  if (passed && practiceMode === "choice") completeLesson(lesson.id);
+  if (passed) completeLesson(lesson.id);
   app.innerHTML = `
     <header class="page-header">
       <button class="back-button" id="back">← Bài học</button>
@@ -551,7 +626,7 @@ function renderLessonResult(): void {
       <div class="result-icon">${passed ? "🎉" : "🌱"}</div>
       <p class="eyebrow">${passed ? (isChapterChallenge ? "HOÀN THÀNH BÀI TỔNG HỢP" : "HOÀN THÀNH BÀI HỌC") : "CỨ LUYỆN TẬP THÊM"}</p>
       <h1>${correctCount}/${questions.length} câu đúng</h1>
-      <p>${practiceMode === "typing" ? (passed ? "Bạn gõ khá chính xác! Bài luyện gõ không tính vào tiến độ, hãy làm thêm bài chọn nghĩa để hoàn thành bài học." : "Cần đúng ít nhất 70% để đạt. Xem lại danh sách từ rồi thử lại nhé.") : passed ? (isChapterChallenge ? "Bạn đã hoàn thành phần ôn tập tổng hợp của chặng này." : "Bạn đã nắm được phần chính. Bài học đã được đánh dấu hoàn thành.") : "Bạn cần đúng ít nhất 70% để hoàn thành. Xem lại phần giải thích rồi thử lại nhé."}</p>
+      <p>${passed ? (isChapterChallenge ? "Bạn đã hoàn thành phần ôn tập tổng hợp của chặng này." : "Bạn đã nắm được phần chính. Bài học đã được đánh dấu hoàn thành.") : "Bạn cần đúng ít nhất 70% để hoàn thành. Xem lại phần giải thích rồi thử lại nhé."}</p>
       <div class="result-actions">
         <button class="secondary-button" id="retry">Làm lại</button>
         <button class="primary-button" id="lesson-list">Danh sách bài <span>→</span></button>
@@ -562,10 +637,7 @@ function renderLessonResult(): void {
     if (isChapterChallenge) renderLessons();
     else renderLesson();
   });
-  document.querySelector<HTMLButtonElement>("#retry")!.addEventListener("click", () => {
-    if (practiceMode === "typing") startTypingPractice();
-    else startPractice();
-  });
+  document.querySelector<HTMLButtonElement>("#retry")!.addEventListener("click", startPractice);
   document.querySelector<HTMLButtonElement>("#lesson-list")!.addEventListener("click", () => {
     if (isCustomLesson) renderCustomWords();
     else renderLessons();

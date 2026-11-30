@@ -67,7 +67,7 @@ export type Lesson = {
   subtitle: string;
   explanation: string;
   examples: string[];
-  studyItems?: { term: string; reading?: string; meaning: string; details?: string }[];
+  studyItems?: { id: number; lang: Lang; term: string; reading?: string; meaning: string; details?: string }[];
   practiceCount: number;
   questions: Question[];
   typingQuestions?: Question[];
@@ -162,7 +162,7 @@ function typingQuestion(lang: Lang, word: Word): Question {
 
 function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
   const lessonId = `${lang}-vocab-${lessonNumber}`;
-  const questions = shuffle(items).slice(0, 5).map((word) => {
+  const questions = shuffle(items).map((word) => {
     const explanation = [
       `${word.text} nghĩa là “${word.vi}”.`,
       word.reading ? `Cách đọc: ${word.reading}.` : "",
@@ -173,6 +173,7 @@ function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
     return createChoice("Từ vựng · Chọn nghĩa", word.text, word.vi, pool, explanation, word.reading);
   });
   const topic = items.slice(0, 2).map((item) => item.text).join(" · ");
+  const typingQuestions = shuffle(items).map((word) => typingQuestion(lang, word));
   return {
     id: lessonId,
     course: "vocab",
@@ -183,15 +184,17 @@ function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
       : "Hãy đọc mặt chữ, tự đoán nghĩa rồi mới chọn đáp án. Với từ có cách đọc, thử đọc thành tiếng để ghi nhớ cả mặt chữ lẫn âm đọc.",
     examples: items.slice(0, 3).map((item) => `${item.text}${item.reading ? ` (${item.reading})` : ""} — ${item.vi}`),
     studyItems: items.map((item) => ({
+      id: item.id,
+      lang: item.lang,
       term: item.text,
       reading: item.reading,
       meaning: item.vi,
       details: [item.partOfSpeech ? `Từ loại: ${item.partOfSpeech}` : "", item.example ? `Ví dụ: ${item.example}` : ""]
         .filter(Boolean).join(" · ") || undefined,
     })),
-    practiceCount: questions.length,
+    practiceCount: questions.length + typingQuestions.length,
     questions,
-    typingQuestions: shuffle(items).map((word) => typingQuestion(lang, word)),
+    typingQuestions,
   };
 }
 
@@ -233,6 +236,17 @@ function grammarExerciseLesson(lang: Lang, items: Grammar[], lessonNumber: numbe
       ? `Đáp án là “${item.answer}”. ${item.translation}`
       : `Đáp án là “${item.answer}”. Đọc lại cả câu để kiểm tra cấu trúc.`,
   ));
+  const typingQuestions = shuffle(items).map((item) => ({
+    kind: "typing" as const,
+    label: "Ngữ pháp · Gõ vào chỗ trống",
+    prompt: item.sentence,
+    sub: item.translation ? `Gõ phần còn thiếu · Nghĩa: ${item.translation}` : "Gõ phần còn thiếu trong câu",
+    choices: [],
+    answers: [item.answer],
+    explanation: item.translation
+      ? `Đáp án là “${item.answer}”. ${item.translation}`
+      : `Đáp án là “${item.answer}”. Đọc lại cả câu để kiểm tra cấu trúc.`,
+  }));
   return {
     id: `${lang}-grammar-exercises-${lessonNumber}`,
     course: "grammar",
@@ -240,19 +254,9 @@ function grammarExerciseLesson(lang: Lang, items: Grammar[], lessonNumber: numbe
     subtitle: `${items.length} câu thực hành`,
     explanation: "Đọc hết câu trước khi chọn. Xác định chủ thể, thời điểm và quan hệ giữa các vế; sau đó thử từng đáp án trong câu để nghe xem câu có tự nhiên và đúng ngữ pháp không.",
     examples: items.slice(0, 3).map((item) => `${item.sentence} → ${item.answer}`),
-    practiceCount: questions.length,
+    practiceCount: questions.length + typingQuestions.length,
     questions,
-    typingQuestions: shuffle(items).map((item) => ({
-      kind: "typing" as const,
-      label: "Ngữ pháp · Gõ vào chỗ trống",
-      prompt: item.sentence,
-      sub: item.translation ? `Gõ phần còn thiếu · Nghĩa: ${item.translation}` : "Gõ phần còn thiếu trong câu",
-      choices: [],
-      answers: [item.answer],
-      explanation: item.translation
-        ? `Đáp án là “${item.answer}”. ${item.translation}`
-        : `Đáp án là “${item.answer}”. Đọc lại cả câu để kiểm tra cấu trúc.`,
-    })),
+    typingQuestions,
   };
 }
 
@@ -524,10 +528,23 @@ export function buildCustomLesson(lang: Lang): Lesson | undefined {
     id: `${lang}-custom-practice`,
     title: "Từ của tôi",
     subtitle: `${picked.length} từ do bạn thêm vào`,
-    explanation: "Đây là những từ bạn tự thêm. Đọc lại nghĩa, rồi luyện chọn nghĩa để ghi nhớ lâu hơn.",
+    explanation: "Đây là những từ bạn tự thêm. Mỗi lượt luyện sẽ gồm 10 từ (khi danh sách đủ), có cả phần chọn nghĩa và gõ đáp án.",
   };
 }
 
 export function getLesson(lessonId: string): Lesson | undefined {
   return courseBank.flatMap((course) => course.lessons).find((lesson) => lesson.id === lessonId);
+}
+
+export function updateWordStudyFields(input: { id: number; lang: Lang; vi: string; reading?: string }): void {
+  const nextVi = input.vi.trim();
+  const nextReading = input.reading?.trim() || undefined;
+  wordBank = wordBank.map((word) => {
+    if (word.id !== input.id || word.lang !== input.lang) return word;
+    if (input.lang === "ja") {
+      return { ...word, vi: nextVi, meaning: nextVi, reading: nextReading };
+    }
+    return { ...word, vi: nextVi };
+  });
+  rebuildCourses();
 }

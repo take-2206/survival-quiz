@@ -217,6 +217,20 @@ h1, h2, p { margin-top: 0; }
 .study-index { color: #a36a70; font-size: 0.78rem; font-weight: 800; }
 .study-word strong, .study-meaning strong { display: block; line-height: 1.45; overflow-wrap: anywhere; }
 .study-word small, .study-meaning small { display: block; margin-top: 3px; color: var(--muted); font-size: 0.82rem; line-height: 1.4; overflow-wrap: anywhere; }
+.speak-word-button {
+  margin-top: 7px;
+  border: 1px solid #d9c7b8;
+  border-radius: 9px;
+  padding: 5px 9px;
+  background: #fffaf5;
+  color: #7f6759;
+  font: inherit;
+  font-size: 0.77rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.speak-word-button:hover { border-color: #b56f78; background: #f6e7e5; color: #71484d; }
 .study-meaning { color: #59463e; }
 .study-meaning-view { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .edit-study-button {
@@ -402,6 +416,7 @@ h1, h2, p { margin-top: 0; }
   .study-meaning-view { grid-column: 2; }
   .study-edit-form { grid-column: 2; }
   .study-edit-actions { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .speak-word-button { width: 100%; }
   .result-actions { flex-direction: column-reverse; }
   .page-header { margin-bottom: 22px; }
 }

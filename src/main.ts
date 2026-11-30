@@ -36,6 +36,26 @@ function escapeHtml(value: string): string {
   })[char]!);
 }
 
+function speakWord(text: string, wordLang: Lang): void {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = wordLang === "ja" ? "ja-JP" : "en-US";
+  utterance.rate = 0.9;
+  window.speechSynthesis.speak(utterance);
+}
+
+function bindSpeakButtons(): void {
+  app.querySelectorAll<HTMLButtonElement>("[data-speak-text]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const text = button.dataset.speakText?.trim() ?? "";
+      const wordLang = (button.dataset.speakLang as Lang | undefined) ?? lang;
+      if (!text) return;
+      speakWord(text, wordLang);
+    });
+  });
+}
+
 function progressKey(lessonId: string): string {
   return `survival-quiz-lesson-${lessonId}`;
 }
@@ -254,7 +274,7 @@ function renderCustomWords(message = "", draft: { text?: string; reading?: strin
         <div class="word-study-list">
           ${[...items].reverse().map((item) => `
             <div class="custom-word-item">
-              <div class="study-word"><strong>${escapeHtml(item.text)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}</div>
+              <div class="study-word"><strong>${escapeHtml(item.text)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}<button class="speak-word-button" type="button" data-speak-text="${escapeHtml(item.text)}" data-speak-lang="${item.lang}" aria-label="Nghe phát âm ${escapeHtml(item.text)}">🔊 Nghe</button></div>
               <div class="study-meaning"><strong>${escapeHtml(item.vi)}</strong>${item.example ? `<small>${escapeHtml(item.example)}</small>` : ""}</div>
               <button class="delete-word" data-delete="${item.id}" aria-label="Xóa từ ${escapeHtml(item.text)}">✕</button>
             </div>
@@ -296,6 +316,7 @@ function renderCustomWords(message = "", draft: { text?: string; reading?: strin
     isCustomLesson = true;
     if (lesson) renderLesson();
   });
+  bindSpeakButtons();
 }
 
 function startChapterMatch(chapterIndex: number): void {
@@ -332,7 +353,7 @@ function renderNotebook(): void {
         <div class="word-study-list">
           ${[...items].reverse().map((item) => `
             <div class="custom-word-item">
-              <div class="study-word"><strong>${escapeHtml(item.term)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}</div>
+              <div class="study-word"><strong>${escapeHtml(item.term)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}<button class="speak-word-button" type="button" data-speak-text="${escapeHtml(item.term)}" data-speak-lang="${lang}" aria-label="Nghe phát âm ${escapeHtml(item.term)}">🔊 Nghe</button></div>
               <div class="study-meaning"><strong>${escapeHtml(item.meaning)}</strong></div>
               <button class="delete-word" data-remove="${escapeHtml(item.term)}" aria-label="Xóa ${escapeHtml(item.term)} khỏi sổ">✕</button>
             </div>
@@ -361,6 +382,7 @@ function renderNotebook(): void {
       onExit: renderNotebook,
     });
   });
+  bindSpeakButtons();
 }
 
 function startChapterChallenge(chapterIndex: number): void {
@@ -410,7 +432,7 @@ function renderLesson(): void {
             ${lesson.studyItems.map((item, index) => `
               <div class="word-study-item">
                 <span class="study-index">${String(index + 1).padStart(2, "0")}</span>
-                <div class="study-word"><strong>${escapeHtml(item.term)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}</div>
+                <div class="study-word"><strong>${escapeHtml(item.term)}</strong>${item.reading ? `<small>${escapeHtml(item.reading)}</small>` : ""}<button class="speak-word-button" type="button" data-speak-text="${escapeHtml(item.term)}" data-speak-lang="${item.lang}" aria-label="Nghe phát âm ${escapeHtml(item.term)}">🔊 Nghe</button></div>
                 ${allowRemoteEdit ? (() => {
                   const itemKey = `${item.lang}-${item.id}`;
                   const isEditing = editingStudyItemKey === itemKey;
@@ -519,6 +541,7 @@ function renderLesson(): void {
       }
     });
   });
+  bindSpeakButtons();
 }
 
 function startPractice(): void {

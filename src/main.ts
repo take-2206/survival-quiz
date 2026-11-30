@@ -25,6 +25,11 @@ let isCustomLesson = false;
 let lessonNotice = "";
 let lessonNoticeTone: "success" | "error" = "success";
 let editingStudyItemKey = "";
+let practiceStartedAt = 0;
+let practiceLang: Lang | undefined;
+
+const STUDY_TIME_KEY = "survival-quiz-study-time-seconds-v2";
+const LEGACY_STUDY_TIME_KEY = "survival-quiz-study-time-seconds";
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -60,6 +65,65 @@ function progressKey(lessonId: string): string {
   return `survival-quiz-lesson-${lessonId}`;
 }
 
+function readStudyTimeSecondsByLang(): Record<Lang, number> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(STUDY_TIME_KEY) ?? "null");
+    if (parsed && typeof parsed === "object") {
+      const input = parsed as Partial<Record<Lang, unknown>>;
+      return {
+        en: Number.isFinite(Number(input.en)) && Number(input.en) > 0 ? Math.floor(Number(input.en)) : 0,
+        ja: Number.isFinite(Number(input.ja)) && Number(input.ja) > 0 ? Math.floor(Number(input.ja)) : 0,
+      };
+    }
+
+    const legacy = Number(localStorage.getItem(LEGACY_STUDY_TIME_KEY) ?? "0");
+    if (Number.isFinite(legacy) && legacy > 0) {
+      return { en: Math.floor(legacy), ja: 0 };
+    }
+  } catch {
+    // Bỏ qua khi không đọc được bộ nhớ cục bộ.
+  }
+  return { en: 0, ja: 0 };
+}
+
+function writeStudyTimeSecondsByLang(value: Record<Lang, number>): void {
+  try {
+    localStorage.setItem(STUDY_TIME_KEY, JSON.stringify({
+      en: Math.max(0, Math.floor(value.en)),
+      ja: Math.max(0, Math.floor(value.ja)),
+    }));
+  } catch {
+    // Bỏ qua khi trình duyệt tắt bộ nhớ cục bộ.
+  }
+}
+
+function formatStudyTime(totalSeconds: number): string {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  if (hours <= 0) return `${minutes} phút`;
+  return `${hours} giờ ${minutes} phút`;
+}
+
+function getLearnedWordCount(targetLang: Lang): number {
+  const vocabLessons = getLessons(targetLang, "vocab");
+  return vocabLessons.reduce((total, unit) => {
+    if (!isLessonComplete(unit.id) || unit.id.includes("custom-practice")) return total;
+    return total + (unit.studyItems?.length ?? 0);
+  }, 0);
+}
+
+function commitPracticeTime(): void {
+  if (!practiceStartedAt || !practiceLang) return;
+  const elapsedSeconds = Math.floor((Date.now() - practiceStartedAt) / 1000);
+  practiceStartedAt = 0;
+  const trackedLang = practiceLang;
+  practiceLang = undefined;
+  if (elapsedSeconds <= 0) return;
+  const current = readStudyTimeSecondsByLang();
+  current[trackedLang] += elapsedSeconds;
+  writeStudyTimeSecondsByLang(current);
+}
+
 function isLessonComplete(lessonId: string): boolean {
   try {
     return localStorage.getItem(progressKey(lessonId)) === "complete";
@@ -77,11 +141,52 @@ function completeLesson(lessonId: string): void {
 }
 
 function renderLanguages(): void {
+  const studyTimeByLang = readStudyTimeSecondsByLang();
+  const learnedWordsEn = getLearnedWordCount("en");
+  const learnedWordsJa = getLearnedWordCount("ja");
+  const totalWords = learnedWordsEn + learnedWordsJa;
+  const maxTime = Math.max(studyTimeByLang.en, studyTimeByLang.ja, 1);
+  const maxWords = Math.max(learnedWordsEn, learnedWordsJa, 1);
+  const chartRows = [
+    {
+      title: "Thời gian đã học",
+      enValue: formatStudyTime(studyTimeByLang.en),
+      jaValue: formatStudyTime(studyTimeByLang.ja),
+      enWidth: Math.max(6, Math.round((studyTimeByLang.en / maxTime) * 100)),
+      jaWidth: Math.max(6, Math.round((studyTimeByLang.ja / maxTime) * 100)),
+    },
+    {
+      title: "Số từ đã học",
+      enValue: `${learnedWordsEn} từ`,
+      jaValue: `${learnedWordsJa} từ`,
+      enWidth: Math.max(6, Math.round((learnedWordsEn / maxWords) * 100)),
+      jaWidth: Math.max(6, Math.round((learnedWordsJa / maxWords) * 100)),
+    },
+  ];
   app.innerHTML = `
     <section class="welcome-shell">
       <p class="eyebrow">SURVIVAL QUIZ · LEARNING PATH</p>
       <h1>Học từng bước.<br><span>Tiến bộ mỗi ngày.</span></h1>
       <p class="welcome-copy">Chọn ngôn ngữ để bắt đầu lộ trình. Mỗi bài có phần giải thích ngắn, ví dụ và bài tập thực hành.</p>
+      <section class="learning-stats" aria-label="Quản lý học tập">
+        <p class="stats-title">Quản lý học tập</p>
+        <p class="stats-summary">Tổng số từ đã học: <strong>${totalWords}</strong></p>
+        <div class="management-chart">
+          ${chartRows.map((row) => `
+            <article class="chart-card">
+              <h3>${row.title}</h3>
+              <div class="chart-series">
+                <small>Tiếng Anh · ${escapeHtml(row.enValue)}</small>
+                <span class="chart-track"><i class="bar-en" style="width:${row.enWidth}%"></i></span>
+              </div>
+              <div class="chart-series">
+                <small>Tiếng Nhật · ${escapeHtml(row.jaValue)}</small>
+                <span class="chart-track"><i class="bar-ja" style="width:${row.jaWidth}%"></i></span>
+              </div>
+            </article>
+          `).join("")}
+        </div>
+      </section>
       ${dataNotice ? `<p class="data-notice">${escapeHtml(dataNotice)}</p>` : ""}
       <div class="language-grid">
         <button class="language-card" id="lang-en">
@@ -546,6 +651,8 @@ function renderLesson(): void {
 
 function startPractice(): void {
   if (!lesson) return;
+  practiceStartedAt = Date.now();
+  practiceLang = lang;
   questions = [...lesson.questions, ...(lesson.typingQuestions ?? [])];
   questionIndex = 0;
   correctCount = 0;
@@ -595,6 +702,7 @@ function renderPractice(): void {
     </article>
   `;
   document.querySelector<HTMLButtonElement>("#exit-practice")!.addEventListener("click", () => {
+    commitPracticeTime();
     if (isChapterChallenge) renderLessons();
     else renderLesson();
   });
@@ -637,6 +745,7 @@ function answerQuestion(answer: string): void {
 
 function renderLessonResult(): void {
   if (!lesson) return renderLessons();
+  commitPracticeTime();
   const percent = Math.round(correctCount / questions.length * 100);
   const passed = percent >= 70;
   if (passed) completeLesson(lesson.id);

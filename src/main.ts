@@ -1,6 +1,6 @@
 import "./style.css";
 import {
-  addCustomWord, buildCustomLesson, getChapterChallenge, getChapterPairs, getCourseChapters, getCourses,
+  addCustomWord, buildCustomLesson, getChapterChallenge, getCourseChapters, getCourses,
   getCustomWords, getLesson, getLessons, getNotebook, isTypedAnswerCorrect, removeCustomWord,
   removeFromNotebook, setQuizData, updateWordStudyFields,
 } from "./quiz";
@@ -263,7 +263,10 @@ function renderLessons(): void {
     </header>
     <section class="page-intro compact-intro">
       <p class="eyebrow">${course.icon} ${escapeHtml(course.title)}</p>
-      <h1>Các bài học</h1>
+      <div class="intro-top">
+        <h1>Các bài học</h1>
+        ${course.id === "vocab" ? `<button class="secondary-button lesson-match-top-button" id="play-learned-match">trò chơi ghép từ </button>` : ""}
+      </div>
       <p>Đã hoàn thành ${completed} trên ${lessons.length} bài. Chọn một bài để xem nội dung.</p>
     </section>
     ${course.id === "vocab" ? `
@@ -287,7 +290,6 @@ function renderLessons(): void {
         const chapterDone = chapter.filter((unit) => isLessonComplete(unit.id)).length;
         const chapterComplete = chapterDone === chapter.length;
         const challengeDone = isLessonComplete(`${lang}-${course!.id}-challenge-${chapterIndex + 1}`);
-        const matchDone = isLessonComplete(`${lang}-vocab-match-${chapterIndex + 1}`);
         const start = chapterIndex * 10;
         return `
           <details class="chapter" ${chapterIndex === 0 ? "open" : ""}>
@@ -316,15 +318,6 @@ function renderLessons(): void {
                   <span class="card-arrow">${chapterComplete ? "→" : ""}</span>
                 </button>
               ` : ""}
-              ${course!.id === "vocab" ? `
-                <button class="chapter-challenge ${chapterComplete ? "is-unlocked" : "is-locked"} ${matchDone ? "is-complete" : ""}"
-                  data-match="${chapterIndex}" ${chapterComplete ? "" : "disabled"}>
-                  <span class="challenge-icon">${matchDone ? "✓" : chapterComplete ? "🃏" : "🔒"}</span>
-                  <span class="lesson-copy"><strong>${matchDone ? "Trò chơi ghép thẻ · Đã chơi" : "Trò chơi ghép thẻ"}</strong>
-                    <small>${chapterComplete ? "Ghép từ với nghĩa, bấm thẻ để nghe phát âm" : `Hoàn thành ${chapter.length - chapterDone} bài còn lại để mở`}</small></span>
-                  <span class="card-arrow">${chapterComplete ? "→" : ""}</span>
-                </button>
-              ` : ""}
             </div>
           </details>
         `;
@@ -334,9 +327,7 @@ function renderLessons(): void {
   document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", renderCourses);
   document.querySelector<HTMLButtonElement>("#open-custom")?.addEventListener("click", () => renderCustomWords());
   document.querySelector<HTMLButtonElement>("#open-notebook")?.addEventListener("click", renderNotebook);
-  app.querySelectorAll<HTMLButtonElement>("[data-match]").forEach((button) => {
-    button.addEventListener("click", () => startChapterMatch(Number(button.dataset.match)));
-  });
+  document.querySelector<HTMLButtonElement>("#play-learned-match")?.addEventListener("click", startLearnedMatch);
   app.querySelectorAll<HTMLButtonElement>("[data-lesson]").forEach((button) => {
     button.addEventListener("click", () => {
       lesson = getLesson(button.dataset.lesson ?? "");
@@ -424,19 +415,40 @@ function renderCustomWords(message = "", draft: { text?: string; reading?: strin
   bindSpeakButtons();
 }
 
-function startChapterMatch(chapterIndex: number): void {
-  if (!course) return;
-  const chapter = getCourseChapters(lang, course.id)[chapterIndex];
-  if (!chapter?.length || !chapter.every((unit) => isLessonComplete(unit.id))) return;
+function getLearnedMatchPool(currentLang: Lang): { pairs: { term: string; reading?: string; meaning: string }[]; hasLearned: boolean } {
+  const vocabLessons = getLessons(currentLang, "vocab");
+  const completed = vocabLessons.filter((unit) => isLessonComplete(unit.id));
+  const hasLearned = completed.length > 0;
+  const source = hasLearned ? completed : vocabLessons.slice(0, 1);
+  const seenTerms = new Set<string>();
+  const seenMeanings = new Set<string>();
+  const pairs: { term: string; reading?: string; meaning: string }[] = [];
+  for (const lessonItem of source) {
+    for (const item of lessonItem.studyItems ?? []) {
+      const term = item.term.trim().toLocaleLowerCase();
+      const meaning = item.meaning.trim().toLocaleLowerCase();
+      if (!term || !meaning || seenTerms.has(term) || seenMeanings.has(meaning)) continue;
+      seenTerms.add(term);
+      seenMeanings.add(meaning);
+      pairs.push({ term: item.term, reading: item.reading, meaning: item.meaning });
+    }
+  }
+  return { pairs, hasLearned };
+}
+
+function startLearnedMatch(): void {
+  if (!course || course.id !== "vocab") return;
+  const { pairs, hasLearned } = getLearnedMatchPool(lang);
   renderMatchSetup({
     app,
     lang,
-    pairs: getChapterPairs(lang, course.id, chapterIndex),
-    title: `Chặng ${chapterIndex + 1}`,
-    subtitle: `Ghép từ của ${chapter.length} bài trong Chặng ${chapterIndex + 1} với nghĩa tiếng Việt.`,
+    pairs,
+    title: "Trò chơi ghép từ",
+    subtitle: hasLearned
+      ? "Từ đã học càng nhiều, bộ ghép càng lớn. Bấm vào thẻ từ để nghe phát âm."
+      : "Bạn chưa hoàn thành bài nào, đang dùng bộ từ khởi động. Học thêm để mở rộng bộ ghép.",
     saveWrong: true,
     onExit: renderLessons,
-    onFinish: () => completeLesson(`${lang}-vocab-match-${chapterIndex + 1}`),
   });
 }
 

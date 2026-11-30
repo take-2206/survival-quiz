@@ -149,6 +149,8 @@ h1, h2, p { margin-top: 0; }
 .page-intro { margin: 36px 0 28px; }
 .page-intro p:last-child { max-width: 600px; color: var(--muted); line-height: 1.65; }
 .compact-intro { margin-top: 10px; }
+.intro-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.lesson-match-top-button { min-height: 40px; border-radius: 10px; padding: 8px 12px; font-size: 0.84rem; white-space: nowrap; }
 
 .course-list, .lesson-list { display: grid; gap: 12px; }
 .chapter-list { display: grid; gap: 12px; }
@@ -440,6 +442,8 @@ h1, h2, p { margin-top: 0; }
   .course-progress > span { width: min(100%, 180px); }
   .lesson-action { align-items: stretch; flex-direction: column; }
   .lesson-action .primary-button { width: 100%; }
+  .intro-top { align-items: stretch; flex-direction: column; }
+  .lesson-match-top-button { width: 100%; }
   .word-study-item { grid-template-columns: 30px minmax(0, 1fr); gap: 8px 10px; padding: 11px 9px; }
   .study-meaning { grid-column: 2; }
   .study-meaning-view { grid-column: 2; }

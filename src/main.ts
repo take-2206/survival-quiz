@@ -5,8 +5,9 @@ import {
   removeFromNotebook, setQuizData, updateWordStudyFields,
 } from "./quiz";
 import { renderMatchSetup } from "./match";
+import { renderTypingRunSetup } from "./typingRun";
 import type { Course, CourseId, Lang, Lesson, Question } from "./quiz";
-import { getSupabaseConfigStatus, loadQuizData, saveWordStudyEdits } from "./supabase";
+import { fetchGameVocabularyRound, getSupabaseConfigStatus, loadQuizData, saveWordStudyEdits } from "./supabase";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -265,23 +266,23 @@ function renderLessons(): void {
       <p class="eyebrow">${course.icon} ${escapeHtml(course.title)}</p>
       <div class="intro-top">
         <h1>Các bài học</h1>
-        ${course.id === "vocab" ? `<button class="secondary-button lesson-match-top-button" id="play-learned-match">trò chơi ghép từ </button>` : ""}
+        ${course.id === "vocab" ? `
+          <div class="lesson-top-actions">
+            <button class="secondary-button lesson-match-top-button" id="play-learned-match">Trò chơi ghép từ</button>
+            <button class="secondary-button lesson-match-top-button" id="play-typing-run">Mario gõ từ</button>
+          </div>
+        ` : ""}
       </div>
       <p>Đã hoàn thành ${completed} trên ${lessons.length} bài. Chọn một bài để xem nội dung.</p>
     </section>
     ${course.id === "vocab" ? `
       <div class="lesson-shortcuts-row">
         <button class="custom-words-card" id="open-custom">
-          <span class="course-icon">✍️</span>
-          <span class="course-copy"><strong>Từ của tôi</strong>
-            <small>${getCustomWords(lang).length ? `${getCustomWords(lang).length} từ bạn đã thêm · luyện tập hoặc thêm từ mới` : "Tự nhập từ bạn muốn học rồi luyện tập"}</small></span>
-          <span class="card-arrow">→</span>
+          
+          <span class="course-copy"><strong>Thêm từ</strong>
         </button>
         <button class="custom-words-card" id="open-notebook">
-          <span class="course-icon">📒</span>
           <span class="course-copy"><strong>Sổ từ</strong>
-            <small>${getNotebook(lang).length ? `${getNotebook(lang).length} từ cần ôn · chơi ghép thẻ để nhớ lâu hơn` : "Từ ghép sai trong trò chơi sẽ được lưu ở đây"}</small></span>
-          <span class="card-arrow">→</span>
         </button>
       </div>
     ` : ""}
@@ -328,6 +329,7 @@ function renderLessons(): void {
   document.querySelector<HTMLButtonElement>("#open-custom")?.addEventListener("click", () => renderCustomWords());
   document.querySelector<HTMLButtonElement>("#open-notebook")?.addEventListener("click", renderNotebook);
   document.querySelector<HTMLButtonElement>("#play-learned-match")?.addEventListener("click", startLearnedMatch);
+  document.querySelector<HTMLButtonElement>("#play-typing-run")?.addEventListener("click", startTypingRunGame);
   app.querySelectorAll<HTMLButtonElement>("[data-lesson]").forEach((button) => {
     button.addEventListener("click", () => {
       lesson = getLesson(button.dataset.lesson ?? "");
@@ -450,6 +452,96 @@ function startLearnedMatch(): void {
     saveWrong: true,
     onExit: renderLessons,
   });
+}
+
+function startTypingRunGame(): void {
+  if (!course || course.id !== "vocab") return;
+  renderTypingRunModePicker();
+}
+
+function renderTypingRunModePicker(notice = ""): void {
+  if (!course || course.id !== "vocab") return;
+  app.innerHTML = `
+    <header class="page-header">
+      <button class="back-button" id="typing-run-back">← Danh sách bài</button>
+      <span class="header-tag">🏃 Mario gõ từ</span>
+    </header>
+    <section class="page-intro compact-intro">
+      <p class="eyebrow">SUPABASE VOCAB ROUND</p>
+      <h1>Chọn chế độ ngôn ngữ</h1>
+      <p>Game sẽ lấy ngẫu nhiên 10 từ từ Supabase. Chỉ hiển thị nghĩa tiếng Việt, bạn nhập đáp án tương ứng.</p>
+      ${notice ? `<p class="inline-notice is-error">${escapeHtml(notice)}</p>` : ""}
+    </section>
+    <div class="typing-run-mode-grid">
+      <button class="custom-words-card" data-mode="en">
+        <span class="course-icon">🇬🇧</span>
+        <span class="course-copy"><strong>English mode</strong><small>Hiển thị tiếng Việt · nhập tiếng Anh</small></span>
+        <span class="card-arrow">→</span>
+      </button>
+      <button class="custom-words-card" data-mode="ja">
+        <span class="course-icon">🇯🇵</span>
+        <span class="course-copy"><strong>Japanese mode</strong><small>Hiển thị tiếng Việt · nhập tiếng Nhật</small></span>
+        <span class="card-arrow">→</span>
+      </button>
+    </div>
+  `;
+
+  app.querySelector<HTMLButtonElement>("#typing-run-back")!.addEventListener("click", renderLessons);
+  app.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const selectedLang = button.dataset.mode === "ja" ? "ja" : "en";
+      void loadTypingRunRound(selectedLang);
+    });
+  });
+}
+
+async function loadTypingRunRound(selectedLang: Lang): Promise<void> {
+  app.innerHTML = `
+    <section class="welcome-shell loading-screen">
+      <p class="eyebrow">SUPABASE VOCAB ROUND</p>
+      <h1>Đang tải từ vựng…</h1>
+      <p class="welcome-copy">Đang lấy 10 từ ngẫu nhiên cho chế độ ${selectedLang === "en" ? "English" : "Japanese"}.</p>
+    </section>
+  `;
+
+  try {
+    const round = await fetchGameVocabularyRound(selectedLang, 10);
+    if (round.length < 10) {
+      renderTypingRunModePicker("Chưa đủ 10 từ hợp lệ trên Supabase cho chế độ đã chọn.");
+      return;
+    }
+
+    renderTypingRunSetup({
+      app,
+      lang: selectedLang,
+      pairs: round.map((item) => ({
+        term: item.answer,
+        reading: item.reading,
+        meaning: item.vietnamese,
+        answers: item.alternatives,
+      })),
+      title: selectedLang === "en" ? "Mario gõ từ · English" : "Mario gõ từ · Japanese",
+      subtitle: "Màn chơi lấy trực tiếp từ Supabase, mỗi lượt gồm 10 từ không trùng.",
+      onExit: renderTypingRunModePicker,
+    });
+  } catch (error) {
+    console.error("[typing-run] Failed to load Supabase vocabulary", error);
+    app.innerHTML = `
+      <section class="welcome-shell loading-screen">
+        <p class="eyebrow">SUPABASE ERROR</p>
+        <h1>Không tải được từ vựng</h1>
+        <p class="welcome-copy">${escapeHtml(error instanceof Error ? error.message : "Có lỗi kết nối tới Supabase.")}</p>
+        <div class="result-actions">
+          <button class="secondary-button" id="typing-run-retry-back">Quay lại</button>
+          <button class="primary-button" id="typing-run-retry">Thử lại <span>→</span></button>
+        </div>
+      </section>
+    `;
+    app.querySelector<HTMLButtonElement>("#typing-run-retry-back")!.addEventListener("click", () => renderTypingRunModePicker());
+    app.querySelector<HTMLButtonElement>("#typing-run-retry")!.addEventListener("click", () => {
+      void loadTypingRunRound(selectedLang);
+    });
+  }
 }
 
 function renderNotebook(): void {

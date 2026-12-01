@@ -150,6 +150,7 @@ h1, h2, p { margin-top: 0; }
 .page-intro p:last-child { max-width: 600px; color: var(--muted); line-height: 1.65; }
 .compact-intro { margin-top: 10px; }
 .intro-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.lesson-top-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .lesson-match-top-button { min-height: 40px; border-radius: 10px; padding: 8px 12px; font-size: 0.84rem; white-space: nowrap; }
 
 .course-list, .lesson-list { display: grid; gap: 12px; }
@@ -379,6 +380,17 @@ h1, h2, p { margin-top: 0; }
 .custom-words-card strong { display: block; font-size: 1.08rem; }
 .custom-words-card small { display: block; margin-top: 5px; color: var(--muted); line-height: 1.45; }
 .lesson-shortcuts-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.typing-run-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+
+.lesson-shortcuts-row .custom-words-card {
+  gap: 11px;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.lesson-shortcuts-row .custom-words-card strong { font-size: 0.96rem; }
+.lesson-shortcuts-row .custom-words-card small { margin-top: 3px; font-size: 0.78rem; line-height: 1.3; }
+.lesson-shortcuts-row .custom-words-card .course-icon { font-size: 1.2rem; }
+.lesson-shortcuts-row .custom-words-card .card-arrow { font-size: 1rem; }
 
 .word-form {
   display: grid;
@@ -431,7 +443,13 @@ h1, h2, p { margin-top: 0; }
   .word-form .primary-button { justify-self: stretch; }
   .lesson-buttons { flex-direction: column-reverse; }
   .lesson-buttons button { width: 100%; }
-  .lesson-shortcuts-row { grid-template-columns: 1fr; }
+  .lesson-shortcuts-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .lesson-shortcuts-row .custom-words-card { padding: 10px 11px; gap: 8px; }
+  .lesson-shortcuts-row .custom-words-card strong { font-size: 0.88rem; }
+  .lesson-shortcuts-row .custom-words-card small { font-size: 0.72rem; }
+  .lesson-shortcuts-row .custom-words-card .course-icon { font-size: 1.05rem; }
+  .lesson-shortcuts-row .custom-words-card .card-arrow { font-size: 0.86rem; }
+  .typing-run-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .typing-form { flex-direction: column; }
   #app { padding: 20px 15px 42px; }
   .welcome-shell { margin-top: 5vh; padding: 28px 20px; border-radius: 22px; }
@@ -443,7 +461,8 @@ h1, h2, p { margin-top: 0; }
   .lesson-action { align-items: stretch; flex-direction: column; }
   .lesson-action .primary-button { width: 100%; }
   .intro-top { align-items: stretch; flex-direction: column; }
-  .lesson-match-top-button { width: 100%; }
+  .lesson-top-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lesson-match-top-button { width: 100%; min-width: 0; padding: 8px 9px; font-size: 0.78rem; }
   .word-study-item { grid-template-columns: 30px minmax(0, 1fr); gap: 8px 10px; padding: 11px 9px; }
   .study-meaning { grid-column: 2; }
   .study-meaning-view { grid-column: 2; }
@@ -452,6 +471,134 @@ h1, h2, p { margin-top: 0; }
   .speak-word-button { width: 100%; }
   .result-actions { flex-direction: column-reverse; }
   .page-header { margin-bottom: 22px; }
+}
+
+/* ===== Trò chơi Mario gõ từ ===== */
+.typing-run-shell {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  width: 100vw;
+  min-height: calc(100vh - 120px);
+  margin-left: calc(50% - 50vw);
+  padding: 0 clamp(12px, 4vw, 36px) 24px;
+}
+.typing-run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.typing-run-chip {
+  border: 1px solid #e1d5c9;
+  border-radius: 999px;
+  padding: 7px 13px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+button.typing-run-chip { cursor: pointer; }
+.typing-run-exit { margin-left: auto; }
+
+.typing-run-setup h2 { font-size: 1.05rem; margin: 22px 0 12px; }
+.typing-run-count-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
+.typing-run-count {
+  display: grid;
+  gap: 2px;
+  border: 1px solid #e1d5c9;
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.typing-run-count:hover { transform: translateY(-2px); border-color: #b56f78; background: #f6e7e5; }
+.typing-run-count strong { font-size: 1.6rem; }
+.typing-run-count small { color: var(--muted); }
+
+.typing-run-track {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  border: 1px solid #dbc8b8;
+  border-radius: 20px;
+  min-height: clamp(180px, 30vh, 300px);
+  background: linear-gradient(180deg, #ffe2b8 0%, #fff1dc 55%, #f6ddbc 100%);
+}
+.typing-run-track-bg {
+  position: absolute;
+  inset: auto 0 0;
+  height: 34px;
+  background: repeating-linear-gradient(90deg, #ca8c5f 0 18px, #b9784a 18px 36px);
+}
+.typing-run-player {
+  position: absolute;
+  left: 0;
+  bottom: 20px;
+  transform: translateX(-50%);
+  font-size: 2rem;
+  filter: drop-shadow(0 3px 1px rgba(0, 0, 0, 0.18));
+  transition: left 260ms ease;
+}
+.typing-run-finish {
+  position: absolute;
+  right: 12px;
+  bottom: 24px;
+  font-size: 1.8rem;
+}
+
+.typing-run-card {
+  border: 1px solid rgba(167, 134, 116, 0.18);
+  border-radius: 20px;
+  padding: clamp(18px, 4vw, 28px);
+  background: var(--paper);
+  box-shadow: 0 16px 45px rgba(91, 66, 51, 0.1);
+}
+.typing-run-card--overlay {
+  position: relative;
+  z-index: 3;
+  width: min(760px, calc(100% - 24px));
+  margin: clamp(12px, 2.2vw, 18px) auto 56px;
+  background: rgba(255, 253, 250, 0.92);
+  backdrop-filter: blur(2px);
+}
+.typing-run-card h1 {
+  margin-bottom: 10px;
+  font-size: clamp(1.7rem, 3.8vw, 2.4rem);
+  line-height: 1.2;
+}
+.typing-run-hint { margin: 0 0 16px; color: var(--muted); }
+.typing-run-form { display: flex; gap: 10px; }
+.typing-run-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #e1d5c9;
+  border-radius: 12px;
+  padding: 13px 15px;
+  background: #fffaf5;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.05rem;
+}
+.typing-run-input:focus { outline: 2px solid #d3979d; outline-offset: 1px; border-color: #d3979d; }
+.typing-run-notice {
+  margin: 12px 0 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #f3e4df;
+  color: #59463e;
+}
+
+@media (max-width: 600px) {
+  .typing-run-shell {
+    min-height: calc(100vh - 84px);
+    padding-bottom: 12px;
+  }
+  .typing-run-form { flex-direction: column; }
+  .typing-run-card--overlay { width: calc(100% - 14px); margin: 8px auto 54px; }
+  .typing-run-exit { margin-left: 0; }
+  .typing-run-player { bottom: 16px; font-size: 1.8rem; }
 }
 
 /* ===== Trò chơi ghép thẻ ===== */

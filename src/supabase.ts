@@ -55,9 +55,35 @@ type N1ReadingRow = {
   qs: ReadingItem["questions"] | string;
 };
 
+export type GameVocabItem = {
+  id: number;
+  lang: Lang;
+  vietnamese: string;
+  answer: string;
+  alternatives: string[];
+  reading?: string;
+};
+
 function optionalText(value: string | null | undefined): string | undefined {
   if (!value || value === "None") return undefined;
   return value;
+}
+
+function sanitizeCell(value: string | null | undefined): string {
+  return String(value ?? "").trim();
+}
+
+function isValidCell(value: string | null | undefined): boolean {
+  return sanitizeCell(value).length > 0;
+}
+
+function pickRandomUnique<T>(items: T[], count: number): T[] {
+  const shuffled = [...items];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled.slice(0, count);
 }
 
 function parseOptions(value: string[] | string): string[] {
@@ -236,6 +262,86 @@ export async function loadQuizData(): Promise<QuizData> {
   }));
 
   return { words, grammar, grammarPoints, readings };
+}
+
+export async function fetchGameVocabularyRound(
+  lang: Lang,
+  count = 10,
+): Promise<GameVocabItem[]> {
+  if (!projectUrl || !publishableKey) {
+    throw new Error("Thiếu cấu hình Supabase trong file .env.local.");
+  }
+
+  const limit = Math.max(50, count * 8);
+  const table = lang === "en" ? "toeic_vocab" : "n1_vocab";
+  const select = lang === "en" ? "id,w,vi" : "id,w,r,m";
+  const url = new URL(`${projectUrl}/rest/v1/${table}`);
+  url.searchParams.set("select", select);
+  url.searchParams.set("limit", String(limit));
+  if (lang === "en") {
+    url.searchParams.set("w", "not.is.null");
+    url.searchParams.set("vi", "not.is.null");
+  } else {
+    url.searchParams.set("w", "not.is.null");
+    url.searchParams.set("m", "not.is.null");
+  }
+
+  const response = await fetch(url, {
+    headers: {
+      apikey: publishableKey,
+      Authorization: `Bearer ${publishableKey}`,
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Không lấy được dữ liệu từ ${table} (${response.status}).`);
+  }
+
+  if (lang === "en") {
+    const rows = (await response.json()) as Array<Pick<ToeicVocabRow, "id" | "w" | "vi">>;
+    const filtered = rows
+      .filter((row) => isValidCell(row.w) && isValidCell(row.vi))
+      .map((row) => {
+        const answer = sanitizeCell(row.w);
+        const vietnamese = sanitizeCell(row.vi);
+        return {
+          id: row.id,
+          lang: "en" as const,
+          vietnamese,
+          answer,
+          alternatives: [answer],
+        };
+      });
+    const unique = new Map<string, GameVocabItem>();
+    for (const item of filtered) {
+      const key = `${item.answer.toLocaleLowerCase()}__${item.vietnamese.toLocaleLowerCase()}`;
+      if (!unique.has(key)) unique.set(key, item);
+    }
+    return pickRandomUnique([...unique.values()], count);
+  }
+
+  const rows = (await response.json()) as Array<Pick<N1VocabRow, "id" | "w" | "r" | "m">>;
+  const filtered = rows
+    .filter((row) => isValidCell(row.w) && isValidCell(row.m))
+    .map((row) => {
+      const answer = sanitizeCell(row.w);
+      const reading = sanitizeCell(row.r);
+      const vietnamese = sanitizeCell(row.m);
+      const alternatives = reading && reading !== answer ? [answer, reading] : [answer];
+      return {
+        id: row.id,
+        lang: "ja" as const,
+        vietnamese,
+        answer,
+        alternatives,
+        reading: reading || undefined,
+      };
+    });
+  const unique = new Map<string, GameVocabItem>();
+  for (const item of filtered) {
+    const key = `${item.answer.toLocaleLowerCase()}__${item.vietnamese.toLocaleLowerCase()}`;
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  return pickRandomUnique([...unique.values()], count);
 }
 
 export async function saveWordStudyEdits(input: {

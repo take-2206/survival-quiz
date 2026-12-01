@@ -241,7 +241,6 @@ h1, h2, p { margin-top: 0; }
 .word-study { margin-top: 27px; }
 .word-study-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .word-study-heading h2 { margin: 0; font-size: 1rem; }
-.word-study-heading span, .study-hint { color: var(--muted); font-size: 0.84rem; }
 .word-study-list { display: grid; gap: 8px; }
 .word-study-item { display: grid; grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 12px; border-radius: 12px; padding: 12px; background: #f3e4df; }
 .study-index { color: #a36a70; font-size: 0.78rem; font-weight: 800; }
@@ -474,131 +473,393 @@ h1, h2, p { margin-top: 0; }
 }
 
 /* ===== Trò chơi Mario gõ từ ===== */
-.typing-run-shell {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  width: 100vw;
-  min-height: calc(100vh - 120px);
-  margin-left: calc(50% - 50vw);
-  padding: 0 clamp(12px, 4vw, 36px) 24px;
-}
-.typing-run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.typing-run-chip {
-  border: 1px solid #e1d5c9;
-  border-radius: 999px;
-  padding: 7px 13px;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-button.typing-run-chip { cursor: pointer; }
-.typing-run-exit { margin-left: auto; }
 
+/* --- màn chọn độ dài --- */
 .typing-run-setup h2 { font-size: 1.05rem; margin: 22px 0 12px; }
 .typing-run-count-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
 .typing-run-count {
-  display: grid;
-  gap: 2px;
-  border: 1px solid #e1d5c9;
-  border-radius: 16px;
-  padding: 16px;
-  background: var(--paper);
-  color: var(--ink);
-  cursor: pointer;
-  text-align: center;
+  display: grid; gap: 2px; border: 1px solid #e1d5c9; border-radius: 16px; padding: 16px;
+  background: var(--paper); color: var(--ink); cursor: pointer; text-align: center;
   transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
 }
 .typing-run-count:hover { transform: translateY(-2px); border-color: #b56f78; background: #f6e7e5; }
 .typing-run-count strong { font-size: 1.6rem; }
 .typing-run-count small { color: var(--muted); }
 
-.typing-run-track {
+/* --- toàn màn hình, ưu tiên điện thoại --- */
+body.typing-run-active { overflow: hidden; overscroll-behavior: none; }
+
+.typing-run-stage {
+  --tr-ink: #6b4540;
+  --tr-line: #e9b6c3;
+  --move: 650ms;
+  --spr: clamp(72px, min(24vw, 26dvh), 150px);
+  --ground: clamp(40px, 9dvh, 72px);
+  position: fixed;
+  z-index: 50;
+  left: 0;
+  right: 0;
+  top: var(--tr-top, 0px);
+  height: var(--tr-vh, 100dvh);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+  overflow: hidden;
+  color: var(--tr-ink);
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.7), transparent 40%),
+    linear-gradient(180deg, #ffeef3 0%, #ffe3ec 100%);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.typing-run-stage > .typing-run-hud,
+.typing-run-stage > .typing-run-scene,
+.typing-run-stage > .typing-run-tools,
+.typing-run-stage > .typing-run-dock { width: min(100%, 980px); flex: none; }
+.typing-run-stage > .typing-run-scene { flex: 1 1 0; min-height: 0; }
+.typing-run-stage img { user-select: none; -webkit-user-drag: none; }
+
+/* --- HUD --- */
+.typing-run-hud { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.typing-run-pill,
+.typing-run-level,
+.typing-run-flag,
+.typing-run-hint-btn,
+.typing-run-pause {
+  border: 3px solid var(--tr-line);
+  background: rgba(255, 251, 248, 0.94);
+  color: var(--tr-ink);
+}
+.typing-run-hp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 16px;
+  padding: 5px 10px;
+  font-size: 0.9rem;
+}
+.typing-run-hearts { display: inline-flex; gap: 1px; font-size: 1.15rem; line-height: 1; }
+.heart-full { color: #e8527a; }
+.heart-empty { color: #d9b3bd; }
+
+.typing-run-stat { display: flex; align-items: center; gap: 5px; }
+.typing-run-stat-icon { font-size: 1.4rem; }
+.typing-run-stat small { display: block; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.06em; }
+.typing-run-stat strong { display: block; font-size: 1.15rem; line-height: 1.05; font-variant-numeric: tabular-nums; }
+
+.typing-run-level {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  border-radius: 999px;
+  padding: 8px 26px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.typing-run-level i { color: #f1a3b8; font-style: normal; }
+
+.typing-run-pause {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: #d9607f;
+  font-size: 1.15rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.typing-run-pause:active { background: #fff2f6; }
+
+/* --- thẻ từ --- */
+.typing-run-card {
+  flex: none;
+  width: min(520px, 100%);
+  border: 3px solid #efb7c6;
+  border-radius: 22px;
+  padding: 8px 16px 10px;
+  background: rgba(255, 251, 249, 0.95);
+  box-shadow: 0 10px 26px rgba(205, 120, 150, 0.16);
+}
+.typing-run-word-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.typing-run-speak {
+  flex: none;
+  border: 0;
+  padding: 6px;
+  background: transparent;
+  color: #c86f87;
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.typing-run-speak:active { transform: scale(1.12); }
+.typing-run-card h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 7vw, 2.8rem);
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  color: var(--tr-ink);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.typing-run-divider { height: 2px; margin: 6px 4px; background: #f3dbe2; }
+.typing-run-hint { margin: 0; text-align: center; color: #d37d98; font-size: 0.95rem; font-weight: 800; }
+
+/* --- khung cảnh --- */
+.typing-run-scene {
   position: relative;
   overflow: hidden;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  border: 1px solid #dbc8b8;
-  border-radius: 20px;
-  min-height: clamp(180px, 30vh, 300px);
-  background: linear-gradient(180deg, #ffe2b8 0%, #fff1dc 55%, #f6ddbc 100%);
+  border: 3px solid var(--tr-line);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.65), transparent 40%),
+    linear-gradient(180deg, #fff4f8 0%, #ffe6ef 100%);
 }
-.typing-run-track-bg {
-  position: absolute;
-  inset: auto 0 0;
-  height: 34px;
-  background: repeating-linear-gradient(90deg, #ca8c5f 0 18px, #b9784a 18px 36px);
-}
-.typing-run-player {
+.typing-run-cloud { position: absolute; width: 90px; height: 38px; border-radius: 999px; background: rgba(255, 255, 255, 0.75); }
+.typing-run-cloud::before,
+.typing-run-cloud::after { content: ""; position: absolute; background: inherit; border-radius: 50%; }
+.typing-run-cloud::before { width: 36px; height: 36px; left: 12px; top: -14px; }
+.typing-run-cloud::after { width: 30px; height: 30px; right: 12px; top: -10px; }
+.typing-run-cloud-a { left: 5%; top: 12%; }
+.typing-run-cloud-b { left: 58%; top: 8%; transform: scale(0.8); }
+.typing-run-cloud-c { left: 82%; top: 30%; transform: scale(0.6); }
+
+.typing-run-hills {
   position: absolute;
   left: 0;
-  bottom: 20px;
-  transform: translateX(-50%);
-  font-size: 2rem;
-  filter: drop-shadow(0 3px 1px rgba(0, 0, 0, 0.18));
-  transition: left 260ms ease;
-}
-.typing-run-finish {
-  position: absolute;
-  right: 12px;
-  bottom: 24px;
-  font-size: 1.8rem;
+  right: 0;
+  bottom: var(--ground);
+  height: 46%;
+  background:
+    radial-gradient(ellipse 38% 100% at 18% 100%, #ffd3e1 0 98%, transparent 100%),
+    radial-gradient(ellipse 42% 80% at 64% 100%, #ffc6d8 0 98%, transparent 100%);
+  opacity: 0.8;
 }
 
-.typing-run-card {
-  border: 1px solid rgba(167, 134, 116, 0.18);
-  border-radius: 20px;
-  padding: clamp(18px, 4vw, 28px);
-  background: var(--paper);
-  box-shadow: 0 16px 45px rgba(91, 66, 51, 0.1);
+.typing-run-castle {
+  position: absolute;
+  right: 1%;
+  bottom: calc(var(--ground) - 4px);
+  font-size: clamp(4rem, min(24vw, 22dvh), 9rem);
+  line-height: 1;
+  opacity: 0.7;
+  filter: grayscale(1) sepia(1) hue-rotate(300deg) saturate(1.5) brightness(1.2);
 }
-.typing-run-card--overlay {
-  position: relative;
+
+.typing-run-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--ground);
+  background: repeating-linear-gradient(90deg, #eba5b9 0 22px, #e49db2 22px 44px);
+}
+.typing-run-ground::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 14px;
+  background: #d5dfae;
+  box-shadow: inset 0 -4px 0 #bfca92;
+}
+
+.typing-run-flower {
+  position: absolute;
+  bottom: calc(var(--ground) - 6px);
+  font-size: clamp(1rem, 4vw, 1.6rem);
+  transform: translateX(-50%);
+}
+
+/* đồng xu trên đường chạy */
+.typing-run-coin {
+  position: absolute;
+  bottom: calc(var(--ground) + var(--spr) * 0.5);
+  width: clamp(12px, 3.6vw, 22px);
+  aspect-ratio: 3 / 4;
+  border: 2px solid #c58a2b;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe9a0, #ffc94d 70%);
+  transform: translateX(-50%);
+}
+.typing-run-coin.is-gone { display: none; }
+.typing-run-coin.is-got { animation: tr-coin-pop 420ms ease-out calc(var(--move) * 0.8) forwards; }
+@keyframes tr-coin-pop {
+  to { opacity: 0; transform: translate(-50%, -34px) scale(1.4); }
+}
+
+/* --- nhân vật --- */
+.typing-run-player {
+  position: absolute;
   z-index: 3;
-  width: min(760px, calc(100% - 24px));
-  margin: clamp(12px, 2.2vw, 18px) auto 56px;
-  background: rgba(255, 253, 250, 0.92);
-  backdrop-filter: blur(2px);
+  bottom: calc(var(--ground) - 14px);
+  transform: translateX(-50%);
+  transition: left var(--move) cubic-bezier(0.4, 0.1, 0.3, 1);
 }
-.typing-run-card h1 {
-  margin-bottom: 10px;
-  font-size: clamp(1.7rem, 3.8vw, 2.4rem);
-  line-height: 1.2;
+.typing-run-runner {
+  position: relative;
+  height: var(--spr);
+  aspect-ratio: 155 / 209;
+  animation: tr-idle 1.4s ease-in-out infinite;
 }
-.typing-run-hint { margin: 0 0 16px; color: var(--muted); }
-.typing-run-form { display: flex; gap: 10px; }
+.is-running .typing-run-runner { animation: none; }
+.tr-f { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.tr-f1 { opacity: 1; }
+.is-running .tr-f1 { animation: tr-frame 0.36s steps(1, end) infinite; }
+.is-running .tr-f2 { animation: tr-frame 0.36s steps(1, end) 0.12s infinite; }
+.is-running .tr-f3 { animation: tr-frame 0.36s steps(1, end) 0.24s infinite; }
+@keyframes tr-frame { 0% { opacity: 1; } 33.33% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes tr-idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+.typing-run-dead {
+  display: block;
+  width: calc(var(--spr) * 1.45);
+  height: auto;
+  animation: tr-fall 380ms ease-out;
+}
+@keyframes tr-fall { from { transform: translateY(-18px) rotate(-8deg); opacity: 0.4; } to { transform: none; opacity: 1; } }
+
+.typing-run-stage.is-dead .typing-run-scene { filter: saturate(0.7); }
+.typing-run-stage.is-win .typing-run-castle { animation: tr-bounce 0.5s ease 2; }
+@keyframes tr-bounce { 50% { transform: translateY(-10px); } }
+
+/* --- hàng công cụ: cờ / thông báo / gợi ý --- */
+.typing-run-tools { display: flex; align-items: center; gap: 8px; }
+.typing-run-flag,
+.typing-run-hint-btn {
+  flex: none;
+  min-height: 40px;
+  border-radius: 14px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.typing-run-hint-btn { cursor: pointer; }
+.typing-run-hint-btn:active:not(:disabled) { background: #fff2f6; }
+.typing-run-hint-btn:disabled { opacity: 0.5; }
+.typing-run-notice {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border-radius: 14px;
+  padding: 5px 10px;
+  background: rgba(255, 246, 250, 0.94);
+  color: #8a5862;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* --- ô nhập --- */
+.typing-run-dock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 3px solid #8a5a52;
+  border-radius: 24px;
+  padding: 6px 8px;
+  background: #fff8f4;
+  box-shadow: 0 6px 18px rgba(138, 90, 82, 0.15);
+}
+.typing-run-keyboard {
+  display: grid;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 2px solid #e6c4cd;
+  border-radius: 11px;
+  background: #fff3f6;
+  color: #cb8599;
+  font-size: 1.1rem;
+}
 .typing-run-input {
   flex: 1;
   min-width: 0;
-  border: 1px solid #e1d5c9;
-  border-radius: 12px;
-  padding: 13px 15px;
-  background: #fffaf5;
-  color: var(--ink);
+  border: 0;
+  padding: 8px 4px;
+  background: transparent;
+  color: var(--tr-ink);
+  caret-color: #e07a97;
   font: inherit;
-  font-size: 1.05rem;
+  font-size: max(16px, 1.35rem); /* >=16px để iOS không tự phóng to */
+  font-weight: 800;
 }
-.typing-run-input:focus { outline: 2px solid #d3979d; outline-offset: 1px; border-color: #d3979d; }
-.typing-run-notice {
-  margin: 12px 0 0;
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: #f3e4df;
-  color: #59463e;
+.typing-run-input:focus { outline: none; }
+.typing-run-input::placeholder { color: #cfb3b0; font-weight: 600; }
+.typing-run-ok {
+  flex: none;
+  min-width: 76px;
+  min-height: 46px;
+  border: 0;
+  border-radius: 16px;
+  padding: 6px 16px;
+  background: linear-gradient(180deg, #ee9bb4 0%, #d9718f 100%);
+  box-shadow: 0 3px 0 #c25a79;
+  color: #fff;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.typing-run-ok:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #c25a79; }
+.typing-run-ok:disabled { opacity: 0.55; }
+
+/* --- hiệu ứng sai --- */
+.typing-run-stage.is-hurt .typing-run-card { animation: tr-shake 380ms ease; }
+.typing-run-stage.is-hurt .typing-run-hp { animation: tr-flash 380ms ease; }
+@keyframes tr-shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@keyframes tr-flash { 50% { background: #ffd3dc; } }
+
+/* --- ảnh ở màn kết quả --- */
+.typing-run-result-sprite { display: block; height: 130px; width: auto; margin: 0 auto 6px; }
+
+/* --- màn lớn hơn --- */
+@media (min-width: 700px) {
+  .typing-run-stage { gap: 12px; padding: 18px 24px; }
+  .typing-run-level { display: flex; }
+  .typing-run-hp { padding: 8px 16px; font-size: 1.1rem; }
+  .typing-run-hearts { font-size: 1.4rem; }
+  .typing-run-stat-icon { font-size: 1.9rem; }
+  .typing-run-stat small { font-size: 0.72rem; }
+  .typing-run-stat strong { font-size: 1.7rem; }
+  .typing-run-pause { width: 52px; height: 52px; }
+  .typing-run-card h1 { font-size: clamp(2rem, 4vw, 3rem); }
+  .typing-run-flag, .typing-run-hint-btn { font-size: 1.05rem; padding: 8px 16px; }
+  .typing-run-notice { font-size: 0.95rem; }
+  .typing-run-input { font-size: 1.8rem; }
+  .typing-run-ok { min-width: 110px; min-height: 54px; font-size: 1.5rem; }
 }
 
-@media (max-width: 600px) {
-  .typing-run-shell {
-    min-height: calc(100vh - 84px);
-    padding-bottom: 12px;
-  }
-  .typing-run-form { flex-direction: column; }
-  .typing-run-card--overlay { width: calc(100% - 14px); margin: 8px auto 54px; }
-  .typing-run-exit { margin-left: 0; }
-  .typing-run-player { bottom: 16px; font-size: 1.8rem; }
+/* --- chiều cao thấp (bàn phím đang mở trên máy nhỏ) --- */
+@media (max-height: 560px) {
+  .typing-run-stage { gap: 6px; }
+  .typing-run-hint, .typing-run-divider { display: none; }
+  .typing-run-card { padding: 4px 14px 6px; }
+  .typing-run-card h1 { font-size: 1.4rem; }
+  .typing-run-castle { opacity: 0.55; }
+}
+@media (max-height: 440px) {
+  .typing-run-stage { --spr: 54px; --ground: 30px; }
+  .typing-run-cloud, .typing-run-hills { display: none; }
+  .typing-run-flag { display: none; }
+  .typing-run-pause { width: 38px; height: 38px; }
+  .typing-run-stat small { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-run-runner, .typing-run-dead, .typing-run-castle, .typing-run-card, .typing-run-hp { animation: none !important; }
+  .typing-run-player { transition: none; }
 }
 
 /* ===== Trò chơi ghép thẻ ===== */

@@ -11,51 +11,34 @@ export type TypingRunOptions = {
   onExit: () => void;
 };
 
+type Box = {
+  pair: RunPair;
+  collected: boolean;
+  x: number; // vị trí trên sân chơi (% từ trái)
+  y: number; // vị trí trên sân chơi (% từ trên)
+};
+
 type RoundState = {
-  words: RunPair[];
-  currentIndex: number;
-  finished: boolean;
+  boxes: Box[];
+  active: number | null; // hộp đang được mở để trả lời
   startedAt: number;
   mistakes: number;
   streak: number;
   hp: number;
   score: number;
+  finished: boolean;
   gameOver: boolean;
-  shown: number; // % tiến độ đã hiển thị ở lần render trước (để nhân vật chạy mượt)
-  shownIndex: number; // số từ đã hiển thị ở lần render trước (để xu biến mất đúng lúc)
 };
-
-// ---------- ảnh nhân vật ----------
-// Đặt 5 file PNG vào public/typing-run/: run-1.png, run-2.png, run-3.png, death.png, happy.png
-const BASE: string = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
-const SPRITES = {
-  run: [1, 2, 3].map((n) => `${BASE}typing-run/run-${n}.png`),
-  dead: `${BASE}typing-run/death.png`,
-  happy: `${BASE}typing-run/happy.png`,
-};
-const MOVE_MS = 650; // thời gian nhân vật chạy tới vị trí mới (khớp với --move trong CSS)
-
-let spritesPreloaded = false;
-function preloadSprites(): void {
-  if (spritesPreloaded) return;
-  spritesPreloaded = true;
-  [...SPRITES.run, SPRITES.dead, SPRITES.happy].forEach((src) => {
-    const img = new Image();
-    img.src = src;
-  });
-}
 
 // ---------- dọn dẹp timer / viewport ----------
 let timerId: number | undefined;
-let moveTimer: number | undefined;
 let outroTimer: number | undefined;
 let viewportCleanup: (() => void) | undefined;
 
 function stopTimer(): void {
   if (timerId !== undefined) window.clearInterval(timerId);
-  if (moveTimer !== undefined) window.clearTimeout(moveTimer);
   if (outroTimer !== undefined) window.clearTimeout(outroTimer);
-  timerId = moveTimer = outroTimer = undefined;
+  timerId = outroTimer = undefined;
   viewportCleanup?.();
   viewportCleanup = undefined;
   document.body.classList.remove("typing-run-active");
@@ -98,6 +81,33 @@ function shuffle<T>(items: T[]): T[] {
   return copy;
 }
 
+// rải hộp ngẫu nhiên khắp sân, cố gắng không chồng lên nhau
+function scatterPositions(count: number): { x: number; y: number }[] {
+  const points: { x: number; y: number }[] = [];
+  const minDx = 17;
+  const minDy = 10;
+  for (let i = 0; i < count; i++) {
+    let best = { x: 50, y: 50 };
+    let bestScore = -1;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const cand = { x: 8 + Math.random() * 84, y: 6 + Math.random() * 88 };
+      const gap = points.length
+        ? Math.min(...points.map((p) => Math.max(Math.abs(p.x - cand.x) / minDx, Math.abs(p.y - cand.y) / minDy)))
+        : 99;
+      if (gap >= 1) {
+        best = cand;
+        break;
+      }
+      if (gap > bestScore) {
+        bestScore = gap;
+        best = cand;
+      }
+    }
+    points.push(best);
+  }
+  return points;
+}
+
 function normalizeInput(value: string, lang: Lang): string {
   const normalized = value.normalize("NFKC").trim().toLocaleLowerCase();
   return lang === "ja" ? normalized.replace(/\s+/g, "") : normalized.replace(/\s+/g, " ");
@@ -112,9 +122,6 @@ function hpIcons(hp: number): string {
     .map((n) => `<span class="${hp >= n ? "heart-full" : "heart-empty"}">${hp >= n ? "❤" : "♡"}</span>`)
     .join("");
 }
-
-// vị trí nhân vật (% từ trái) theo tiến độ 0..100
-const toLeft = (progress: number): number => 14 + progress * 0.56;
 
 function speak(text: string, lang: Lang): void {
   if (!("speechSynthesis" in window)) return;
@@ -133,10 +140,9 @@ function isCorrectWord(lang: Lang, answer: string, pair: RunPair): boolean {
   return candidates.some((item) => normalizeInput(item, lang) === typed);
 }
 
-// ---------- màn chọn độ dài ----------
+// ---------- màn chọn số hộp ----------
 export function renderTypingRunSetup(opts: TypingRunOptions): void {
   stopTimer();
-  preloadSprites();
   const available = opts.pairs.length;
   const counts = [6, 8, 10, 12].filter((count) => count <= available);
   const playable = available >= 4;
@@ -144,18 +150,18 @@ export function renderTypingRunSetup(opts: TypingRunOptions): void {
   opts.app.innerHTML = `
     <header class="page-header">
       <button class="back-button" id="typing-run-back">← Quay lại</button>
-      <span class="header-tag">🏃 ${esc(opts.title)}</span>
+      <span class="header-tag">${esc(opts.title)}</span>
     </header>
     <section class="page-intro compact-intro">
       <p class="eyebrow">TRÒ CHƠI GÕ TỪ</p>
-      <h1>Đường đua từ vựng</h1>
-      <p>${esc(opts.subtitle)} Gõ đúng từ để nhân vật chạy về phía lâu đài, gõ sai sẽ mất tim.</p>
+      <h1>Hộp mù từ vựng</h1>
+      <p>${esc(opts.subtitle)} Click từng hộp quà để xem nghĩa tiếng Việt, gõ đúng từ để hộp biến mất và nhận một ngôi sao. Gõ sai sẽ mất tim.</p>
     </section>
     ${playable ? `
       <section class="typing-run-setup">
-        <h2>Chọn độ dài màn chơi</h2>
+        <h2>Chọn số hộp cần thu</h2>
         <div class="typing-run-count-list">
-          ${counts.map((count) => `<button class="typing-run-count" data-count="${count}"><strong>${count}</strong><small>từ</small></button>`).join("")}
+          ${counts.map((count) => `<button class="typing-run-count" data-count="${count}"><strong>${count}</strong><small>hộp</small></button>`).join("")}
         </div>
       </section>
     ` : `
@@ -165,171 +171,129 @@ export function renderTypingRunSetup(opts: TypingRunOptions): void {
 
   opts.app.querySelector<HTMLButtonElement>("#typing-run-back")!.addEventListener("click", opts.onExit);
   opts.app.querySelectorAll<HTMLButtonElement>("[data-count]").forEach((button) => {
-    button.addEventListener("click", () => {
-      startTypingRun(opts, Number(button.dataset.count));
-    });
+    button.addEventListener("click", () => startTypingRun(opts, Number(button.dataset.count)));
   });
 }
 
 function startTypingRun(opts: TypingRunOptions, count: number): void {
   const words = shuffle(opts.pairs).slice(0, count);
+  const spots = scatterPositions(words.length);
   const state: RoundState = {
-    words,
-    currentIndex: 0,
-    finished: false,
+    boxes: words.map((pair, i) => ({
+      pair,
+      collected: false,
+      x: spots[i].x,
+      y: spots[i].y,
+    })),
+    active: null,
     startedAt: Date.now(),
     mistakes: 0,
     streak: 0,
     hp: 3,
     score: 0,
+    finished: false,
     gameOver: false,
-    shown: 0,
-    shownIndex: 0,
   };
-
-  renderTypingRunRound(opts, state, "");
+  renderRound(opts, state, "");
 }
 
 // ---------- màn chơi ----------
-function renderTypingRunRound(opts: TypingRunOptions, state: RoundState, notice: string, hurt = false): void {
+function renderRound(opts: TypingRunOptions, state: RoundState, notice: string, hurt = false): void {
   stopTimer();
 
-  const total = state.words.length;
-  const dead = state.finished && state.gameOver;
-  const win = state.finished && !state.gameOver;
-  const idx = Math.min(state.currentIndex, total - 1);
-  const current = state.words[idx];
-  const progress = Math.round((state.currentIndex / Math.max(1, total)) * 100);
+  const total = state.boxes.length;
+  const got = state.boxes.filter((b) => b.collected).length;
   const elapsed = Math.floor((Date.now() - state.startedAt) / 1000);
-  const stageNo = Math.floor(idx / 3) + 1;
+  const activeBox = state.active !== null ? state.boxes[state.active] : null;
 
-  const fromLeft = toLeft(state.shown);
-  const toLeftPos = toLeft(progress);
-  const moved = progress !== state.shown;
-  const prevIndex = state.shownIndex;
-  state.shown = progress;
-  state.shownIndex = state.currentIndex;
-
-  // mỗi từ là một đồng xu trên đường chạy; nhân vật chạy tới đâu thì ăn xu tới đó
-  const coins = state.words
-    .map((_, i) => {
-      const left = toLeft(((i + 1) / total) * 100);
-      const cls = i < prevIndex ? "is-gone" : i < state.currentIndex ? "is-got" : "";
-      return `<i class="typing-run-coin ${cls}" style="left:${left}%"></i>`;
+  const boxesHtml = state.boxes
+    .map((box, i) => {
+      if (box.collected) return ""; // trả lời đúng thì hộp biến mất
+      const cls = ["bb-box", state.active === i ? "is-active" : ""].filter(Boolean).join(" ");
+      const disabled = state.finished ? "disabled" : "";
+      return `
+        <button type="button" class="${cls}" data-box="${i}" style="left:${box.x}%;top:${box.y}%" ${disabled} aria-label="Hộp quà ${i + 1}">
+          <span class="bb-box-lid"></span>
+          <span class="bb-box-body"></span>
+        </button>`;
     })
     .join("");
 
-  const playerHtml = dead
-    ? `<img class="typing-run-dead" src="${SPRITES.dead}" alt="" draggable="false" />`
-    : `<div class="typing-run-runner">${SPRITES.run
-        .map((src, i) => `<img class="tr-f tr-f${i + 1}" src="${src}" alt="" draggable="false" />`)
-        .join("")}</div>`;
+  const trayHtml = state.boxes
+    .map((box) => `<span class="bb-slot${box.collected ? " is-filled" : ""}">${box.collected ? "⭐" : ""}</span>`)
+    .join("");
 
-  const locked = state.finished ? "disabled" : "";
-  const stageClass = ["typing-run-stage", hurt ? "is-hurt" : "", dead ? "is-dead" : "", win ? "is-win" : ""]
+  const stageClass = ["typing-run-stage", "bb-stage", hurt ? "is-hurt" : "", state.gameOver ? "is-dead" : ""]
     .filter(Boolean)
     .join(" ");
 
+  const modalHtml = activeBox
+    ? `
+      <div class="bb-modal" role="dialog" aria-modal="true">
+        <form id="bb-form" class="bb-card" autocomplete="off">
+          <div class="bb-card-top">
+            <span class="bb-card-char"></span>
+            <button type="button" class="typing-run-speak" id="bb-speak" aria-label="Nghe phát âm">🔊</button>
+            <button type="button" class="bb-close" id="bb-close" aria-label="Đóng hộp">✕</button>
+          </div>
+          <h1 class="bb-meaning">${esc(activeBox.pair.meaning)}</h1>
+          <p class="typing-run-hint">Gõ từ ${opts.lang === "ja" ? "tiếng Nhật" : "tiếng Anh"}${activeBox.pair.reading ? " (chấp nhận kana)" : ""}</p>
+          <p class="typing-run-notice" id="bb-notice">${esc(notice || "Gõ đúng để thu nhân vật.")}</p>
+          <div class="typing-run-dock">
+                        <input id="bb-input" class="typing-run-input" placeholder="Nhập đáp án..." autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" />
+            <button class="typing-run-ok" type="submit">OK</button>
+          </div>
+          <button type="button" class="typing-run-hint-btn" id="bb-hint">ヒント</button>
+        </form>
+      </div>`
+    : "";
+
   opts.app.innerHTML = `
-    <div class="${stageClass}" style="--move:${MOVE_MS}ms" aria-label="Màn chơi gõ từ">
+    <div class="${stageClass}" aria-label="Màn chơi hộp mù">
       <header class="typing-run-hud">
         <div class="typing-run-pill typing-run-hp">
           <b>HP</b><span class="typing-run-hearts">${hpIcons(state.hp)}</span>
         </div>
         <div class="typing-run-stat">
-          <span class="typing-run-stat-icon" aria-hidden="true">⭐</span>
-          <span><small>SCORE</small><strong>${state.score}</strong></span>
+                    <span><small>SCORE</small><strong>${state.score}</strong></span>
         </div>
-        <div class="typing-run-level"><i aria-hidden="true">✦</i><span>LEVEL 1-${stageNo}</span><i aria-hidden="true">✦</i></div>
+        <div class="typing-run-level"><span>Đã thu ${got} / ${total}</span></div>
         <div class="typing-run-stat">
-          <span class="typing-run-stat-icon" aria-hidden="true">⏱</span>
-          <span><small>TIME</small><strong id="typing-run-time">${formatTime(elapsed)}</strong></span>
+                    <span><small>TIME</small><strong id="typing-run-time">${formatTime(elapsed)}</strong></span>
         </div>
         <button class="typing-run-pause" id="typing-run-exit" aria-label="Thoát trò chơi">Ⅱ</button>
       </header>
 
-      <section class="typing-run-card">
-        <div class="typing-run-word-row">
-          <button type="button" class="typing-run-speak" id="typing-run-speak" aria-label="Nghe phát âm">🔊</button>
-          <h1>${esc(current.meaning)}</h1>
-        </div>
-        <div class="typing-run-divider"></div>
-        <p class="typing-run-hint">Gõ từ ${opts.lang === "ja" ? "tiếng Nhật" : "tiếng Anh"}${current.reading ? " (chấp nhận kana)" : ""}</p>
-      </section>
+      <p class="bb-prompt">${
+        state.finished
+          ? ""
+          : "Tìm và click các hộp quà rải khắp sân."
+      }</p>
 
-      <section class="typing-run-scene" aria-hidden="true">
-        <div class="typing-run-cloud typing-run-cloud-a"></div>
-        <div class="typing-run-cloud typing-run-cloud-b"></div>
-        <div class="typing-run-cloud typing-run-cloud-c"></div>
-        <div class="typing-run-hills"></div>
-        <div class="typing-run-castle">🏰</div>
-        <div class="typing-run-ground"></div>
-        <span class="typing-run-flower" style="left:30%">🌼</span>
-        <span class="typing-run-flower" style="left:58%">🌸</span>
-        <span class="typing-run-flower" style="left:6%">🌼</span>
-        ${coins}
-        <div class="typing-run-player${moved && !dead ? " is-running" : ""}" id="typing-run-player" style="left:${moved ? fromLeft : toLeftPos}%">
-          ${playerHtml}
-        </div>
-      </section>
+      <section class="bb-field">${boxesHtml}</section>
 
-      <div class="typing-run-tools">
-        <span class="typing-run-flag">🚩 ${Math.min(state.currentIndex + 1, total)} / ${total}</span>
-        <p class="typing-run-notice" id="typing-run-notice">${esc(notice || "Gõ đúng để nhân vật chạy tiếp.")}</p>
-        <button type="button" class="typing-run-hint-btn" id="typing-run-hint" ${locked}>💡 ヒント</button>
-      </div>
+      <footer class="bb-tray" aria-label="Bộ sưu tập">
+        <span class="bb-tray-label">Bộ sưu tập</span>
+        <div class="bb-tray-slots">${trayHtml}</div>
+      </footer>
 
-      <form id="typing-run-form" class="typing-run-dock" autocomplete="off">
-        <span class="typing-run-keyboard" aria-hidden="true">⌨</span>
-        <input id="typing-run-input" class="typing-run-input" placeholder="Nhập đáp án..." autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" ${locked} />
-        <button class="typing-run-ok" type="submit" ${locked}>OK</button>
-      </form>
+      ${modalHtml}
     </div>
   `;
 
   const stageEl = opts.app.querySelector<HTMLElement>(".typing-run-stage")!;
   bindViewport(stageEl);
 
-  const input = opts.app.querySelector<HTMLInputElement>("#typing-run-input");
-
   opts.app.querySelector<HTMLButtonElement>("#typing-run-exit")!.addEventListener("click", () => {
     stopTimer();
     opts.onExit();
   });
 
-  opts.app.querySelector<HTMLButtonElement>("#typing-run-speak")!.addEventListener("click", () => {
-    speak(current.term, opts.lang);
-    input?.focus();
-  });
-
-  opts.app.querySelector<HTMLButtonElement>("#typing-run-hint")!.addEventListener("click", () => {
-    const chars = [...current.term];
-    const box = opts.app.querySelector<HTMLElement>("#typing-run-notice");
-    if (box) box.textContent = `Gợi ý: bắt đầu bằng "${chars[0]}" · ${chars.length} ký tự`;
-    input?.focus();
-  });
-
-  // nhân vật chạy mượt tới vị trí mới, hết quãng thì dừng animation chạy
-  const player = opts.app.querySelector<HTMLElement>("#typing-run-player");
-  if (player && moved) {
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        player.style.left = `${toLeftPos}%`;
-      }),
-    );
-    moveTimer = window.setTimeout(() => player.classList.remove("is-running"), MOVE_MS);
-  }
-
-  // kết thúc: chạy tới lâu đài (thắng) hoặc nằm xuống (hết HP) rồi mới sang màn kết quả
+  // kết thúc: chờ một chút cho người chơi thấy hộp cuối rồi sang màn kết quả
   if (state.finished) {
-    outroTimer = window.setTimeout(
-      () => renderTypingRunResult(opts, state),
-      dead ? 1700 : MOVE_MS + 1000,
-    );
+    outroTimer = window.setTimeout(() => renderResult(opts, state), state.gameOver ? 1200 : 1400);
     return;
   }
-
-  input?.focus();
 
   timerId = window.setInterval(() => {
     const el = opts.app.querySelector<HTMLElement>("#typing-run-time");
@@ -340,22 +304,52 @@ function renderTypingRunRound(opts: TypingRunOptions, state: RoundState, notice:
     el.textContent = formatTime(Math.floor((Date.now() - state.startedAt) / 1000));
   }, 1000);
 
-  opts.app.querySelector<HTMLFormElement>("#typing-run-form")!.addEventListener("submit", (event) => {
+  // click hộp để mở
+  opts.app.querySelectorAll<HTMLButtonElement>("[data-box]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.active = Number(button.dataset.box);
+      renderRound(opts, state, "");
+    });
+  });
+
+  if (!activeBox) return;
+
+  const input = opts.app.querySelector<HTMLInputElement>("#bb-input");
+  input?.focus();
+
+  opts.app.querySelector<HTMLButtonElement>("#bb-close")!.addEventListener("click", () => {
+    state.active = null;
+    renderRound(opts, state, "");
+  });
+
+  opts.app.querySelector<HTMLButtonElement>("#bb-speak")!.addEventListener("click", () => {
+    speak(activeBox.pair.term, opts.lang);
+    input?.focus();
+  });
+
+  opts.app.querySelector<HTMLButtonElement>("#bb-hint")!.addEventListener("click", () => {
+    const chars = [...activeBox.pair.term];
+    const box = opts.app.querySelector<HTMLElement>("#bb-notice");
+    if (box) box.textContent = `Gợi ý: bắt đầu bằng "${chars[0]}" · ${chars.length} ký tự`;
+    input?.focus();
+  });
+
+  opts.app.querySelector<HTMLFormElement>("#bb-form")!.addEventListener("submit", (event) => {
     event.preventDefault();
     const value = input?.value ?? "";
     if (!value.trim()) return;
 
-    if (isCorrectWord(opts.lang, value, current)) {
-      state.currentIndex++;
+    if (isCorrectWord(opts.lang, value, activeBox.pair)) {
+      activeBox.collected = true;
       state.streak++;
       state.score += 100 + (state.streak - 1) * 20;
-      if (state.currentIndex >= total) {
-        state.finished = true;
-      }
-      renderTypingRunRound(opts, state, "Perfect! Bạn chạy tiếp rồi.");
+      state.active = null;
+      if (state.boxes.every((b) => b.collected)) state.finished = true;
+      renderRound(opts, state, "");
       return;
     }
 
+    // sai: mất tim, hộp vẫn đóng, người chơi thử lại hoặc đóng hộp để chọn hộp khác
     state.mistakes++;
     state.hp = Math.max(0, state.hp - 1);
     state.streak = 0;
@@ -363,34 +357,38 @@ function renderTypingRunRound(opts: TypingRunOptions, state: RoundState, notice:
     if (state.hp <= 0) {
       state.finished = true;
       state.gameOver = true;
+      state.active = null;
     }
-    renderTypingRunRound(
+    renderRound(
       opts,
       state,
-      `Sai rồi. Đáp án: ${current.term}${current.reading ? ` (${current.reading})` : ""}`,
+      `Sai rồi. Đáp án: ${activeBox.pair.term}${activeBox.pair.reading ? ` (${activeBox.pair.reading})` : ""}`,
       true,
     );
   });
 }
 
 // ---------- màn kết quả ----------
-function renderTypingRunResult(opts: TypingRunOptions, state: RoundState): void {
+function renderResult(opts: TypingRunOptions, state: RoundState): void {
   stopTimer();
   const elapsed = Math.floor((Date.now() - state.startedAt) / 1000);
-  const reached = state.currentIndex;
-  const cleared = !state.gameOver && reached >= state.words.length;
+  const total = state.boxes.length;
+  const got = state.boxes.filter((b) => b.collected).length;
+  const cleared = !state.gameOver && got >= total;
 
   opts.app.innerHTML = `
     <section class="match-result">
-      <img class="typing-run-result-sprite" src="${cleared ? SPRITES.happy : SPRITES.dead}" alt="" draggable="false" />
-      <p class="eyebrow">${cleared ? "🏁 VỀ ĐÍCH" : "💥 HẾT HP"}</p>
-      <h1>${cleared ? "Hoàn thành đường đua!" : "Thử lại nào!"}</h1>
+      <div class="bb-result-collection">
+        ${state.boxes.map((b) => `<span class="bb-slot ${b.collected ? "is-filled" : ""}">${b.collected ? "⭐" : ""}</span>`).join("")}
+      </div>
+      <p class="eyebrow">${cleared ? "THU ĐỦ BỘ" : "HẾT HP"}</p>
+      <h1>${cleared ? "Bạn đã thu đủ ngôi sao!" : "Thử lại nào!"}</h1>
       <div class="match-stats">
         <div><strong>${formatTime(elapsed)}</strong><small>thời gian</small></div>
-        <div><strong>${reached}/${state.words.length}</strong><small>cột mốc</small></div>
+        <div><strong>${got}/${total}</strong><small>ngôi sao</small></div>
         <div><strong>${state.score}</strong><small>điểm</small></div>
       </div>
-      <p class="study-hint">${cleared ? "Bạn đã vượt hết cột mốc từ vựng của màn này." : "Bạn đã mất hết HP. Chơi lại để giữ combo và vượt xa hơn."}</p>
+      <p class="study-hint">${cleared ? "Bạn đã mở hết các hộp mù của màn này." : "Bạn đã mất hết HP. Chơi lại để thu nốt các hộp còn lại."}</p>
       <div class="lesson-buttons match-result-actions">
         <button class="secondary-button" id="typing-run-leave">Quay lại</button>
         <button class="primary-button" id="typing-run-again">Chơi lại <span>→</span></button>
@@ -400,6 +398,6 @@ function renderTypingRunResult(opts: TypingRunOptions, state: RoundState): void 
 
   opts.app.querySelector<HTMLButtonElement>("#typing-run-leave")!.addEventListener("click", opts.onExit);
   opts.app.querySelector<HTMLButtonElement>("#typing-run-again")!.addEventListener("click", () => {
-    startTypingRun(opts, state.words.length);
+    startTypingRun(opts, total);
   });
 }

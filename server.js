@@ -1,18 +1,19 @@
 import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import "dotenv/config";
+import rateLimit from "express-rate-limit";
 import { GoogleGenAI } from "@google/genai";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(express.json({ limit: "50kb" }));
 
-const apiKey = process.env.GEMINI_API_KEY;
-const MODEL = process.env.GEMINI_MODEL || "gemini-3-flash";
+// Mỗi IP tối đa 20 lượt chat mỗi phút
+app.use("/api/", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
 
-if (!apiKey) {
-  console.error("Thiếu GEMINI_API_KEY");
-}
-
-const ai = new GoogleGenAI({ apiKey: apiKey || "" });
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
 const BASE_PROMPT = `Bạn là gia sư trong app học từ vựng "Survival Quiz" (tiếng Anh TOEIC và tiếng Nhật N1) cho người Việt.
 - Trả lời bằng tiếng Việt, ngắn gọn, dễ hiểu; ví dụ bằng ngôn ngữ đang học kèm nghĩa.
@@ -23,14 +24,12 @@ const BASE_PROMPT = `Bạn là gia sư trong app học từ vựng "Survival Qui
 app.post("/api/chat", async (req, res) => {
   try {
     if (!process.env.GEMINI_API_KEY) {
-      return res.status(500).json({ error: "Thiếu GEMINI_API_KEY trong .env" });
+      return res.status(500).json({ error: "Thiếu GEMINI_API_KEY" });
     }
     const { messages, context } = req.body ?? {};
     if (!Array.isArray(messages) || !messages.length) {
       return res.status(400).json({ error: "Thiếu nội dung" });
     }
-
-    // Gemini dùng role "model" thay cho "assistant"
     const contents = messages
       .slice(-20)
       .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
@@ -38,7 +37,6 @@ app.post("/api/chat", async (req, res) => {
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: m.content.slice(0, 2000) }],
       }));
-
     const ctx = typeof context === "string" ? context.slice(0, 3000) : "";
 
     const response = await ai.models.generateContent({
@@ -49,12 +47,20 @@ app.post("/api/chat", async (req, res) => {
         maxOutputTokens: 800,
       },
     });
-
     res.json({ reply: response.text ?? "" });
-  }  catch (err) {
+  } catch (err) {
     console.error("Lỗi Gemini:", err?.message ?? err);
-    res.status(500).json({ error: String(err?.message ?? "Lỗi khi gọi AI").slice(0, 300) });
+    res.status(500).json({ error: "Lỗi khi gọi AI" });
   }
 });
 
-app.listen(3000, () => console.log("API chạy ở http://localhost:3000"));
+// Phục vụ bản build của Vite (chỉ khi đã chạy npm run build)
+const dist = path.join(__dirname, "dist");
+app.use(express.static(dist));
+app.use((req, res, next) => {
+  if (req.method !== "GET") return next();
+  res.sendFile(path.join(dist, "index.html"), (err) => { if (err) next(); });
+});
+
+const port = process.env.PORT || 3000;
+app.listen(port, () => console.log(`Server chạy ở cổng ${port}`));

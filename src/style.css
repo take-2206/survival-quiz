@@ -1181,3 +1181,159 @@ button.match-chip { cursor: pointer; }
 .bb-field .bb-box-body { font-size: 0; }
 .bb-slot.is-filled { font-size: 1.1rem; }
 .bb-card-char { display: none; }
+
+/* aichat */
+/* ===== AI chat ===== */
+#ai-chat { position: fixed; right: 16px; bottom: 16px; z-index: 40; font-family: inherit; }
+
+#ai-chat-toggle {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  background: var(--sugar);
+  color: #fff;
+  font-size: 1.5rem;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(91, 66, 51, 0.25);
+  transition: transform 140ms ease, background 140ms ease;
+}
+#ai-chat-toggle:hover { transform: translateY(-2px); background: #92705e; }
+
+#ai-chat-panel {
+  position: absolute;
+  right: 0;
+  bottom: 68px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: min(370px, calc(100vw - 32px));
+  height: min(480px, calc(100dvh - 120px));
+  border: 1px solid rgba(167, 134, 116, 0.22);
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 65px rgba(91, 66, 51, 0.2);
+}
+#ai-chat-panel[hidden] { display: none; }
+
+#ai-chat-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+  background: var(--sponge);
+  color: var(--ink);
+  border-bottom: 1px solid rgba(167, 134, 116, 0.2);
+}
+#ai-chat-panel header strong { font-size: 0.95rem; }
+#ai-chat-close {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #a36a70;
+  font-size: 1rem;
+  cursor: pointer;
+}
+#ai-chat-close:hover { background: var(--berry); color: #61444a; }
+
+#ai-chat-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 14px;
+  background: var(--cream);
+}
+
+.ai-msg {
+  max-width: 85%;
+  border-radius: 14px;
+  padding: 9px 12px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-msg-user {
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+  background: #92705e;
+  color: #fff;
+}
+.ai-msg-ai {
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+  background: #f3e4df;
+  color: #59463e;
+}
+.ai-msg-sys {
+  align-self: center;
+  max-width: 100%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+#ai-chat-form {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid rgba(167, 134, 116, 0.2);
+  background: var(--paper);
+}
+#ai-chat-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #e1d5c9;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fffaf5;
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, 0.92rem); /* >=16px để iOS không tự phóng to */
+}
+#ai-chat-input:focus { outline: 2px solid #d3979d; outline-offset: 1px; border-color: #d3979d; }
+#ai-chat-input::placeholder { color: #b5a498; }
+#ai-chat-form button {
+  border: 0;
+  border-radius: 12px;
+  padding: 10px 16px;
+  background: var(--sugar);
+  color: #fff;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+#ai-chat-form button:hover:not(:disabled) { background: #92705e; }
+#ai-chat-form button:disabled { opacity: 0.6; cursor: default; }
+
+/* nút gợi ý trong màn luyện tập */
+.ask-ai-button {
+  margin-top: 16px;
+  border: 1px dashed #cba6a1;
+  border-radius: 12px;
+  padding: 9px 15px;
+  background: #f8ecea;
+  color: #a36a70;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.ask-ai-button:hover { border-color: #b56f78; background: #f6e7e5; color: #8f555e; }
+
+/* ẩn chat khi đang chơi game toàn màn hình (Mario gõ từ, hộp quà) */
+body.typing-run-active #ai-chat { display: none; }
+
+@media (max-width: 600px) {
+  #ai-chat { right: 12px; bottom: 12px; }
+  #ai-chat-toggle { width: 48px; height: 48px; font-size: 1.3rem; }
+  #ai-chat-panel { bottom: 60px; }
+}

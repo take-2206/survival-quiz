@@ -8,6 +8,7 @@ import { renderMatchSetup } from "./match";
 import { renderTypingRunSetup } from "./typingRun";
 import type { Course, CourseId, Lang, Lesson, Question } from "./quiz";
 import { getSupabaseConfigStatus, loadQuizData, saveWordStudyEdits } from "./supabase";
+import { askAI, initChat } from "./chat";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -721,6 +722,7 @@ function renderPractice(): void {
           </button>
         `).join("")}
       </div>`}
+      <button class="ask-ai-button" id="ask-ai" type="button">${answered ? "🤔 Hỏi AI giải thích thêm" : "💡 Gợi ý từ AI"}</button>
       ${answered ? `
         <section class="answer-feedback ${lastAnswerCorrect ? "feedback-correct" : "feedback-wrong"}">
           <strong>${lastAnswerCorrect ? "Đúng rồi! ✨" : `Chưa đúng. Đáp án là: ${escapeHtml(question.answers.join(" / "))}`}</strong>
@@ -734,6 +736,13 @@ function renderPractice(): void {
     commitPracticeTime();
     if (isChapterChallenge) renderLessons();
     else renderLesson();
+  });
+  document.querySelector<HTMLButtonElement>("#ask-ai")?.addEventListener("click", () => {
+    askAI(
+      answered
+        ? "Giải thích thêm giúp mình về câu này, kèm mẹo nhớ."
+        : "Gợi ý giúp mình câu này, nhưng đừng nói thẳng đáp án.",
+    );
   });
   if (!answered) {
     app.querySelectorAll<HTMLButtonElement>("[data-answer]").forEach((button) => {
@@ -805,6 +814,35 @@ function renderLessonResult(): void {
   });
 }
 
+function getChatContext(): string {
+  const parts: string[] = [
+    `Đang học: ${lang === "en" ? "Tiếng Anh (TOEIC)" : "Tiếng Nhật (N1)"}`,
+  ];
+  if (course) parts.push(`Khóa học: ${course.title}`);
+  if (lesson) {
+    parts.push(`Bài học: ${lesson.title} - ${lesson.subtitle}`);
+    if (lesson.studyItems?.length) {
+      parts.push(
+        "Từ trong bài: " +
+          lesson.studyItems
+            .map((i) => `${i.term}${i.reading ? `(${i.reading})` : ""} = ${i.meaning}`)
+            .join("; "),
+      );
+    }
+  }
+  const q = practiceStartedAt ? questions[questionIndex] : undefined;
+  if (q) {
+    parts.push(`Câu hỏi đang làm: ${q.prompt}`);
+    if (q.kind === "choice") parts.push(`Các lựa chọn: ${q.choices.join(" | ")}`);
+    if (answered) {
+      parts.push(`Người học đã trả lời. Đáp án đúng: ${q.answers.join(" / ")}. Giải thích: ${q.explanation}`);
+    } else {
+      parts.push("Người học CHƯA trả lời câu này, không được nói thẳng đáp án.");
+    }
+  }
+  return parts.join("\n");
+}
+
 async function boot(): Promise<void> {
   app.innerHTML = `<section class="welcome-shell loading-screen"><p class="eyebrow">SURVIVAL QUIZ</p><h1>Đang tải lộ trình…</h1></section>`;
   if (getSupabaseConfigStatus()) {
@@ -816,6 +854,7 @@ async function boot(): Promise<void> {
   } else {
     dataNotice = "Chưa có cấu hình Supabase; đang dùng dữ liệu mẫu.";
   }
+  initChat(getChatContext);
   renderLanguages();
 }
 

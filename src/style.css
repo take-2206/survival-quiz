@@ -1333,7 +1333,18 @@ button.match-chip { cursor: pointer; }
 body.typing-run-active #ai-chat { display: none; }
 
 @media (max-width: 600px) {
-  #ai-chat { right: 12px; bottom: 12px; }
-  #ai-chat-toggle { width: 48px; height: 48px; font-size: 1.3rem; }
-  #ai-chat-panel { bottom: 60px; }
+  #ai-chat {
+    right: 12px;
+    bottom: 30px;
+  }
+
+  #ai-chat-toggle {
+    width: 48px;
+    height: 48px;
+    font-size: 1.3rem;
+  }
+
+  #ai-chat-panel {
+    bottom: 78px;
+  }
 }

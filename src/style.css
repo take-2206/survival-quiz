@@ -74,8 +74,31 @@ h1, h2, p { margin-top: 0; }
   padding: 14px;
   background: #fffaf5;
 }
+.stats-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.stats-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 34px;
+  border: 1px solid #d9c7b8;
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: var(--paper);
+  color: #7f6759;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.stats-toggle:hover { border-color: #b56f78; background: #f6e7e5; }
+.stats-toggle-icon { display: inline-block; font-size: 0.85rem; transition: transform 160ms ease; }
+.learning-stats.is-collapsed .stats-toggle-icon { transform: rotate(-90deg); }
+.learning-stats.is-collapsed .stats-summary { margin-bottom: 0; }
+.management-chart[hidden] { display: none; }
 .stats-title {
-  margin: 0 0 10px;
+  margin: 0;
   color: var(--sugar);
   font-size: 0.77rem;
   font-weight: 800;

@@ -142,11 +142,30 @@ function completeLesson(lessonId: string): void {
   }
 }
 
+const STATS_COLLAPSED_KEY = "survival-quiz:stats-collapsed";
+
+function isStatsCollapsed(): boolean {
+  try {
+    return localStorage.getItem(STATS_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setStatsCollapsed(collapsed: boolean): void {
+  try {
+    localStorage.setItem(STATS_COLLAPSED_KEY, collapsed ? "1" : "0");
+  } catch {
+    // Trạng thái thu gọn sẽ không được nhớ nếu trình duyệt tắt bộ nhớ cục bộ.
+  }
+}
+
 function renderLanguages(): void {
   const studyTimeByLang = readStudyTimeSecondsByLang();
   const learnedWordsEn = getLearnedWordCount("en");
   const learnedWordsJa = getLearnedWordCount("ja");
   const totalWords = learnedWordsEn + learnedWordsJa;
+  const statsCollapsed = isStatsCollapsed();
   const maxTime = Math.max(studyTimeByLang.en, studyTimeByLang.ja, 1);
   const maxWords = Math.max(learnedWordsEn, learnedWordsJa, 1);
   const chartRows = [
@@ -170,10 +189,16 @@ function renderLanguages(): void {
       <p class="eyebrow">SURVIVAL QUIZ · LEARNING PATH</p>
       <h1>Học từng bước.<br><span>Tiến bộ mỗi ngày.</span></h1>
       <p class="welcome-copy">Chọn ngôn ngữ để bắt đầu lộ trình. Mỗi bài có phần giải thích ngắn, ví dụ và bài tập thực hành.</p>
-      <section class="learning-stats" aria-label="Quản lý học tập">
-        <p class="stats-title">Quản lý học tập</p>
+      <section class="learning-stats${statsCollapsed ? " is-collapsed" : ""}" id="learning-stats" aria-label="Quản lý học tập">
+        <div class="stats-header">
+          <p class="stats-title">Quản lý học tập</p>
+          <button type="button" class="stats-toggle" id="stats-toggle" aria-expanded="${!statsCollapsed}" aria-controls="stats-body">
+            <span id="stats-toggle-label">${statsCollapsed ? "Mở rộng" : "Thu gọn"}</span>
+            <span class="stats-toggle-icon" aria-hidden="true">▾</span>
+          </button>
+        </div>
         <p class="stats-summary">Tổng số từ đã học: <strong>${totalWords}</strong></p>
-        <div class="management-chart">
+        <div class="management-chart" id="stats-body"${statsCollapsed ? " hidden" : ""}>
           ${chartRows.map((row) => `
             <article class="chart-card">
               <h3>${row.title}</h3>
@@ -204,6 +229,17 @@ function renderLanguages(): void {
       </div>
     </section>
   `;
+  document.querySelector<HTMLButtonElement>("#stats-toggle")!.addEventListener("click", () => {
+    const panel = document.querySelector<HTMLElement>("#learning-stats")!;
+    const body = document.querySelector<HTMLElement>("#stats-body")!;
+    const button = document.querySelector<HTMLButtonElement>("#stats-toggle")!;
+    const collapsed = !panel.classList.contains("is-collapsed");
+    panel.classList.toggle("is-collapsed", collapsed);
+    body.hidden = collapsed;
+    button.setAttribute("aria-expanded", String(!collapsed));
+    document.querySelector<HTMLElement>("#stats-toggle-label")!.textContent = collapsed ? "Mở rộng" : "Thu gọn";
+    setStatsCollapsed(collapsed);
+  });
   document.querySelector<HTMLButtonElement>("#lang-en")!.addEventListener("click", () => {
     lang = "en";
     renderCourses();

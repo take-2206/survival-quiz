@@ -334,7 +334,7 @@ function grammarLesson(lang: Lang, points: GrammarPoint[], lessonNumber: number)
 
   for (const item of items) {
     const explanation = `Mẫu ${item.pattern}: ${item.meaning}.`
-      + (item.example ? ` Ví dụ: ${item.example}${item.translation ? ` (${item.translation})` : ""}` : "");
+      + (item.translation ? ` Nghĩa câu ví dụ: ${item.translation}` : "");
 
     // 1) Chọn nghĩa của mẫu câu
     choiceQuestions.push(createChoice("Ngữ pháp · Chọn nghĩa", item.pattern, item.meaning, meaningPool, explanation));

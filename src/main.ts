@@ -193,7 +193,6 @@ function renderLanguages(): void {
         <div class="stats-header">
           <p class="stats-title">Quản lý học tập</p>
           <button type="button" class="stats-toggle" id="stats-toggle" aria-expanded="${!statsCollapsed}" aria-controls="stats-body">
-            <span id="stats-toggle-label">${statsCollapsed ? "Mở rộng" : "Thu gọn"}</span>
             <span class="stats-toggle-icon" aria-hidden="true">▾</span>
           </button>
         </div>
@@ -758,7 +757,7 @@ function renderPractice(): void {
           </button>
         `).join("")}
       </div>`}
-      <button class="ask-ai-button" id="ask-ai" type="button">${answered ? "🤔 Hỏi AI giải thích thêm" : "💡 Gợi ý từ AI"}</button>
+      <button class="ask-ai-button" id="ask-ai" type="button">${answered ? "giải thích thêm" : "Gợi ý từ AI"}</button>
       ${answered ? `
         <section class="answer-feedback ${lastAnswerCorrect ? "feedback-correct" : "feedback-wrong"}">
           <strong>${lastAnswerCorrect ? "Đúng rồi! ✨" : `Chưa đúng. Đáp án là: ${escapeHtml(question.answers.join(" / "))}`}</strong>

@@ -3,6 +3,20 @@ type Msg = { role: "user" | "assistant"; content: string };
 let sendMessage: ((text: string) => Promise<void>) | undefined;
 let openPanel: (() => void) | undefined;
 
+/** Bỏ các ký hiệu Markdown (**, *, ###, `...`) để hiển thị chữ thuần. */
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/```[a-z]*\n?([\s\S]*?)```/gi, "$1")   // khối code
+    .replace(/`([^`]+)`/g, "$1")                    // `code`
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")             // ### tiêu đề
+    .replace(/^\s*[*\-+]\s+/gm, "• ")               // * gạch đầu dòng -> •
+    .replace(/(\*\*|__)(.*?)\1/g, "$2")             // **đậm**
+    .replace(/(\*|_)(.*?)\1/g, "$2")                // *nghiêng*
+    .replace(/\*+/g, "")                            // dấu * còn sót
+    .replace(/\n{3,}/g, "\n\n")                     // bớt dòng trống thừa
+    .trim();
+}
+
 /** Mở khung chat và gửi sẵn một câu hỏi. */
 export function askAI(text: string): void {
   openPanel?.();
@@ -16,7 +30,8 @@ export function initChat(getContext: () => string): void {
   const root = document.createElement("div");
   root.id = "ai-chat";
   root.innerHTML = `
-    <button id="ai-chat-toggle" type="button" aria-label="Mở trợ lý AI">💬</button>
+    <button id="ai-chat-toggle" type="button" aria-label="Mở trợ lý AI">
+<img src="/chat.png" alt="" />    </button>
     <section id="ai-chat-panel" hidden>
       <header><strong>Trợ lý AI</strong><button id="ai-chat-close" type="button" aria-label="Đóng">✕</button></header>
       <div id="ai-chat-log" aria-live="polite"></div>
@@ -92,7 +107,7 @@ export function initChat(getContext: () => string): void {
       });
 
       pending.className = "ai-msg ai-msg-ai";
-      pending.textContent = data.reply;
+      pending.textContent = stripMarkdown(data.reply);
 
     } catch (error) {
       console.error("[AI Chat Error]", error);

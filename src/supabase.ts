@@ -40,13 +40,27 @@ type ToeicVocabRow = {
   ja: string | null;
   ex: string | null;
 };
+// Các cột có thể thiếu hoặc đặt tên khác tùy bảng, nên để tất cả là tùy chọn
 type N1GrammarRow = {
   id: number;
-  s: string;
-  opts: string[] | string;
-  a: number | string;
-  note: string | null;
+  s?: string | null;
+  sentence?: string | null;
+  opts?: string[] | string | null;
+  options?: string[] | string | null;
+  a?: number | string | null;
+  answer?: number | string | null;
+  note?: string | null;
 };
+
+// Bảng ngữ pháp lỗi thì chỉ bỏ qua bảng đó, không làm mất từ vựng / đọc hiểu
+async function readOptionalTable<T>(table: string): Promise<T[]> {
+  try {
+    return await readTable<T>(table);
+  } catch (error) {
+    console.warn(`[supabase] Bỏ qua bảng ${table}:`, error);
+    return [];
+  }
+}
 type N1GrammarPointRow = {
   id: number;
   pat: string;
@@ -92,8 +106,9 @@ function pickRandomUnique<T>(items: T[], count: number): T[] {
   return shuffled.slice(0, count);
 }
 
-function parseOptions(value: string[] | string): string[] {
+function parseOptions(value: string[] | string | null | undefined): string[] {
   if (Array.isArray(value)) return value.map(String);
+  if (typeof value !== "string" || !value.trim()) return [];
   try {
     const parsed: unknown = JSON.parse(value);
     if (Array.isArray(parsed)) return parsed.map(String);
@@ -211,8 +226,8 @@ export async function loadQuizData(): Promise<QuizData> {
   const [n1Vocab, toeicVocab, n1Grammar, grammarPointRows, readingRows] = await Promise.all([
     readTable<N1VocabRow>("n1_vocab"),
     readTable<ToeicVocabRow>("toeic_vocab"),
-    readTable<N1GrammarRow>("n1_grammar"),
-    readTable<N1GrammarPointRow>("n1_grammar_points"),
+    readOptionalTable<N1GrammarRow>("n1_grammar"),
+    readOptionalTable<N1GrammarPointRow>("n1_grammar_points"),
     readTable<N1ReadingRow>("n1_reading"),
   ]);
 
@@ -236,19 +251,28 @@ export async function loadQuizData(): Promise<QuizData> {
     })),
   ];
 
-  const grammar: Grammar[] = n1Grammar.map((row) => {
-    const choices = parseOptions(row.opts);
-    const answerIndex = Number(row.a);
-    return {
+  const grammar: Grammar[] = n1Grammar.flatMap((row) => {
+    const sentence = sanitizeCell(row.s ?? row.sentence);
+    if (!sentence) return [];
+    const choices = parseOptions(row.opts ?? row.options);
+    const rawAnswer = row.a ?? row.answer;
+    const answerIndex = Number(rawAnswer);
+    // Cột đáp án có thể là chỉ số (0,1,2...) hoặc chính chữ đáp án
+    const answer = Number.isInteger(answerIndex) && choices[answerIndex]
+      ? choices[answerIndex]
+      : typeof rawAnswer === "string" && rawAnswer.trim() && Number.isNaN(answerIndex)
+        ? rawAnswer.trim()
+        : choices[0] ?? "";
+    return [{
       id: row.id,
-      lang: "ja",
-      pattern: row.s,
+      lang: "ja" as const,
+      pattern: sentence,
       meaning: optionalText(row.note) ?? "",
-      sentence: row.s,
-      answer: choices[answerIndex] ?? choices[0] ?? "",
-      wrong: choices.filter((_, index) => index !== answerIndex),
+      sentence,
+      answer,
+      wrong: choices.filter((choice) => choice !== answer),
       translation: optionalText(row.note) ?? "",
-    };
+    }];
   });
 
   const grammarPoints: GrammarPoint[] = grammarPointRows.map((row) => ({

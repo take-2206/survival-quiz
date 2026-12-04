@@ -29,6 +29,8 @@ let lessonNoticeTone: "success" | "error" = "success";
 let editingStudyItemKey = "";
 let practiceStartedAt = 0;
 let practiceLang: Lang | undefined;
+// Bài ngữ pháp: 0 = danh sách xem trước, 1..N = học từng mẫu câu
+let grammarStep = 0;
 
 const STUDY_TIME_KEY = "survival-quiz-study-time-seconds-v2";
 const LEGACY_STUDY_TIME_KEY = "survival-quiz-study-time-seconds";
@@ -41,6 +43,14 @@ function escapeHtml(value: string): string {
     '"': "&quot;",
     "'": "&#39;",
   })[char]!);
+}
+
+function highlightText(text: string, target?: string): string {
+  const index = target ? text.indexOf(target) : -1;
+  if (!target || index < 0) return escapeHtml(text);
+  return escapeHtml(text.slice(0, index))
+    + `<mark class="grammar-mark">${escapeHtml(target)}</mark>`
+    + escapeHtml(text.slice(index + target.length));
 }
 
 function speakWord(text: string, wordLang: Lang): void {
@@ -236,7 +246,9 @@ function renderLanguages(): void {
     panel.classList.toggle("is-collapsed", collapsed);
     body.hidden = collapsed;
     button.setAttribute("aria-expanded", String(!collapsed));
-    document.querySelector<HTMLElement>("#stats-toggle-label")!.textContent = collapsed ? "Mở rộng" : "Thu gọn";
+    // #stats-toggle-label không còn tồn tại trong HTML, nên dùng ?. để tránh lỗi null
+    document.querySelector<HTMLElement>("#stats-toggle-label")
+      ?.replaceChildren(collapsed ? "Mở rộng" : "Thu gọn");
     setStatsCollapsed(collapsed);
   });
   document.querySelector<HTMLButtonElement>("#lang-en")!.addEventListener("click", () => {
@@ -314,11 +326,10 @@ function renderLessons(): void {
     ${course.id === "vocab" ? `
       <div class="lesson-shortcuts-row">
         <button class="custom-words-card" id="open-custom">
-          
-          <span class="course-copy"><strong>Thêm từ</strong>
+          <span class="course-copy"><strong>Thêm từ</strong></span>
         </button>
         <button class="custom-words-card" id="open-notebook">
-          <span class="course-copy"><strong>Sổ từ</strong>
+          <span class="course-copy"><strong>Sổ từ</strong></span>
         </button>
       </div>
     ` : ""}
@@ -369,6 +380,7 @@ function renderLessons(): void {
   app.querySelectorAll<HTMLButtonElement>("[data-lesson]").forEach((button) => {
     button.addEventListener("click", () => {
       lesson = getLesson(button.dataset.lesson ?? "");
+      grammarStep = 0;
       isChapterChallenge = false;
       isCustomLesson = false;
       lessonNotice = "";
@@ -579,6 +591,7 @@ function startChapterChallenge(chapterIndex: number): void {
 
 function renderLesson(): void {
   if (!lesson) return renderLessons();
+  if (lesson.grammarItems?.length) return renderGrammarLesson();
   const done = isLessonComplete(lesson.id);
   const allowRemoteEdit = course?.id === "vocab" && !isCustomLesson;
   app.innerHTML = `
@@ -714,8 +727,100 @@ function renderLesson(): void {
   bindSpeakButtons();
 }
 
+// Bài ngữ pháp: xem trước danh sách -> học từng mẫu -> luyện tập
+function renderGrammarLesson(): void {
+  if (!lesson?.grammarItems?.length) return renderLessons();
+  const items = lesson.grammarItems;
+  const total = items.length;
+  const step = Math.min(Math.max(grammarStep, 0), total);
+  const item = step > 0 ? items[step - 1] : undefined;
+  const isLast = step === total;
+  const done = isLessonComplete(lesson.id);
+
+  const body = !item ? `
+    <article class="lesson-content grammar-lesson">
+      <p class="eyebrow">🧩 BÀI HỌC</p>
+      <h1>${escapeHtml(lesson.title)}</h1>
+      <p class="lesson-subtitle">${escapeHtml(lesson.subtitle)}</p>
+      <section class="explanation-block">
+        <h2>📚 Hôm nay bạn cần học ${total} ngữ pháp</h2>
+        <p>Xem lướt qua danh sách bên dưới, sau đó bấm “Tiếp theo” để học cách dùng từng mẫu câu rồi làm bài tập.</p>
+      </section>
+      <ol class="grammar-preview-list">
+        ${items.map((entry, index) => `
+          <li>
+            <span class="study-index">${String(index + 1).padStart(2, "0")}</span>
+            <div><strong>${escapeHtml(entry.pattern)}</strong><small>${escapeHtml(entry.meaning)}</small></div>
+          </li>
+        `).join("")}
+      </ol>
+      <div class="lesson-action">
+        <span>${total} ngữ pháp · ${lesson.practiceCount} câu luyện tập</span>
+        <div class="lesson-buttons">
+          <button class="primary-button" id="grammar-next">Tiếp theo <span>→</span></button>
+        </div>
+      </div>
+    </article>
+  ` : `
+    <div class="practice-progress"><span style="width:${Math.round(step / total * 100)}%"></span></div>
+    <div class="question-count">NGỮ PHÁP ${step} <span>/ ${total}</span></div>
+    <article class="lesson-content grammar-lesson">
+      <p class="eyebrow">MẪU CÂU</p>
+      <h1 class="grammar-pattern">${escapeHtml(item.pattern)}</h1>
+      <section class="explanation-block">
+        <h2>💡 Ý nghĩa</h2>
+        <p>${escapeHtml(item.meaning)}</p>
+      </section>
+      <section class="examples-block">
+        <h2>✍️ Cách dùng · Ví dụ</h2>
+        ${item.example ? `
+          <p class="grammar-example">${highlightText(item.example, item.highlight)}
+            <button class="speak-word-button" type="button" data-speak-text="${escapeHtml(item.example)}" data-speak-lang="${item.lang}" aria-label="Nghe câu ví dụ">🔊 Nghe</button>
+          </p>
+          ${item.translation ? `<p class="grammar-translation">${escapeHtml(item.translation)}</p>` : ""}
+        ` : `<p class="study-hint">Mẫu này chưa có câu ví dụ.</p>`}
+      </section>
+      <div class="lesson-action">
+        <span>${isLast ? `${lesson.practiceCount} câu luyện tập đang chờ` : `Còn ${total - step} ngữ pháp nữa`}</span>
+        <div class="lesson-buttons">
+          <button class="primary-button" id="grammar-next">${isLast ? (done ? "Ôn tập lại" : "Bắt đầu luyện tập") : "Tiếp theo"} <span>→</span></button>
+        </div>
+      </div>
+    </article>
+  `;
+
+  app.innerHTML = `
+    <header class="page-header">
+      <button class="back-button" id="back">${step === 0 ? "← Danh sách bài" : "← Quay lại"}</button>
+      <span class="header-tag">${escapeHtml(lesson.title)}</span>
+    </header>
+    ${body}
+  `;
+
+  document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", () => {
+    if (step === 0) {
+      renderLessons();
+      return;
+    }
+    grammarStep = step - 1;
+    renderGrammarLesson();
+    window.scrollTo(0, 0);
+  });
+  document.querySelector<HTMLButtonElement>("#grammar-next")!.addEventListener("click", () => {
+    if (isLast) {
+      startPractice();
+      return;
+    }
+    grammarStep = step + 1;
+    renderGrammarLesson();
+    window.scrollTo(0, 0);
+  });
+  bindSpeakButtons();
+}
+
 function startPractice(): void {
   if (!lesson) return;
+  grammarStep = 0;
   practiceStartedAt = Date.now();
   practiceLang = lang;
   questions = [...lesson.questions, ...(lesson.typingQuestions ?? [])];
@@ -757,7 +862,7 @@ function renderPractice(): void {
           </button>
         `).join("")}
       </div>`}
-      <button class="ask-ai-button" id="ask-ai" type="button">${answered ? "giải thích thêm" : "Gợi ý từ AI"}</button>
+      <button class="ask-ai-button" id="ask-ai" type="button">${answered ? "Hỏi AI giải thích thêm" : "💡 Gợi ý từ AI"}</button>
       ${answered ? `
         <section class="answer-feedback ${lastAnswerCorrect ? "feedback-correct" : "feedback-wrong"}">
           <strong>${lastAnswerCorrect ? "Đúng rồi! ✨" : `Chưa đúng. Đáp án là: ${escapeHtml(question.answers.join(" / "))}`}</strong>
@@ -863,6 +968,16 @@ function getChatContext(): string {
             .map((i) => `${i.term}${i.reading ? `(${i.reading})` : ""} = ${i.meaning}`)
             .join("; "),
       );
+    }
+    if (lesson.grammarItems?.length) {
+      parts.push(
+        "Ngữ pháp trong bài: " +
+          lesson.grammarItems.map((i) => `${i.pattern} = ${i.meaning}`).join("; "),
+      );
+      const viewing = grammarStep > 0 && !practiceStartedAt ? lesson.grammarItems[grammarStep - 1] : undefined;
+      if (viewing) {
+        parts.push(`Đang xem mẫu: ${viewing.pattern}${viewing.example ? ` · Ví dụ: ${viewing.example}` : ""}`);
+      }
     }
   }
   const q = practiceStartedAt ? questions[questionIndex] : undefined;

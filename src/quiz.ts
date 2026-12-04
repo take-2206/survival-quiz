@@ -33,6 +33,22 @@ export type GrammarPoint = {
   meaning: string;
   group?: string;
   groupTitle?: string;
+  // Tùy chọn: dùng khi dữ liệu từ Supabase đã có sẵn ví dụ
+  sentence?: string;
+  translation?: string;
+  answer?: string;
+  wrong?: string[];
+};
+
+// Một mẫu ngữ pháp hiển thị trong phần "học" của bài
+export type GrammarStudyItem = {
+  id: number;
+  lang: Lang;
+  pattern: string;
+  meaning: string;
+  example: string; // câu ví dụ đầy đủ (đã điền đáp án)
+  highlight?: string; // phần được tô sáng trong câu ví dụ
+  translation?: string;
 };
 
 export type ReadingItem = {
@@ -68,6 +84,7 @@ export type Lesson = {
   explanation: string;
   examples: string[];
   studyItems?: { id: number; lang: Lang; term: string; reading?: string; meaning: string; details?: string }[];
+  grammarItems?: GrammarStudyItem[];
   practiceCount: number;
   questions: Question[];
   typingQuestions?: Question[];
@@ -81,6 +98,8 @@ export type Course = {
   icon: string;
   lessons: Lesson[];
 };
+
+const GRAMMAR_PER_LESSON = 5;
 
 let wordBank: Word[] = localWords;
 let grammarBank: Grammar[] = localGrammar;
@@ -198,65 +217,175 @@ function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
   };
 }
 
-function grammarPointLesson(lang: Lang, items: GrammarPoint[], lessonNumber: number): Lesson {
-  const groupTitle = items[0]?.groupTitle;
-  const questions = items.map((point) => {
-    const peerPool = grammarPointBank.filter((item) =>
-      item.lang === lang && (items.some((lessonItem) => lessonItem.id === item.id) || item.group === items[0]?.group),
-    );
-    return createChoice(
-      "Ngữ pháp · Hiểu mẫu câu",
-      point.pattern,
-      point.meaning,
-      peerPool.map((item) => item.meaning),
-      `Mẫu ${point.pattern}: ${point.meaning}${groupTitle ? ` Nhóm chủ đề: ${groupTitle}.` : ""}`,
-    );
-  });
+/* ------------------------------------------------------------------ */
+/* Ngữ pháp: mỗi bài 5 mẫu câu — xem trước → học từng mẫu → luyện tập  */
+/* ------------------------------------------------------------------ */
+
+const PARTICLE_START = /^[をにとのがはで]/;
+
+// "～ ( が ) ゆえ ( に )" / "〜を余儀なくされる / 〜を余儀なくさせる" -> các dạng thuần
+function patternAlternatives(pattern: string): string[] {
+  return pattern
+    .split(/\s*\/\s*/)
+    .map((part) => part
+      .replace(/[～〜~]/g, "")
+      .replace(/[（(]\s*\d+\s*[）)]/g, "")
+      .replace(/\s+/g, "")
+      .trim())
+    .filter(Boolean);
+}
+
+// Các cách mẫu câu có thể xuất hiện trong câu ví dụ, dài trước ngắn sau
+function coreCandidates(pattern: string): string[] {
+  const out = new Set<string>();
+  for (const alt of patternAlternatives(pattern)) {
+    const withOptional = alt.replace(/[（(]([^）)]*)[）)]/g, "$1");
+    const withoutOptional = alt.replace(/[（(][^）)]*[）)]/g, "");
+    for (const base of [withOptional, withoutOptional]) {
+      const forms = [base];
+      const bare = base.replace(PARTICLE_START, "");
+      if (bare !== base) forms.push(bare);
+      for (const form of forms) {
+        out.add(form);
+        if (form.length > 3) out.add(form.slice(0, -1)); // 余儀なくされる -> 余儀なくされ
+      }
+    }
+  }
+  return [...out].filter((item) => item.length >= 2).sort((a, b) => b.length - a.length);
+}
+
+function displayCore(pattern: string): string {
+  const alt = patternAlternatives(pattern)[0] ?? pattern;
+  return alt.replace(/[（(]([^）)]*)[）)]/g, "$1");
+}
+
+function buildBlank(item: { pattern: string; sentence: string }):
+  { text: string; answers: string[]; core: string } | undefined {
+  if (!item.sentence) return undefined;
+  for (const core of coreCandidates(item.pattern)) {
+    const index = item.sentence.indexOf(core);
+    if (index < 0) continue;
+    const bare = core.replace(PARTICLE_START, "");
+    return {
+      text: item.sentence.slice(0, index) + "___" + item.sentence.slice(index + core.length),
+      answers: [core, ...(bare !== core && bare.length >= 2 ? [bare] : [])],
+      core,
+    };
+  }
+  return undefined;
+}
+
+type ResolvedGrammar = GrammarStudyItem & { sentence: string; answer?: string; wrong: string[] };
+
+function resolveGrammar(point: GrammarPoint): ResolvedGrammar {
+  const full = grammarBank.find((g) => g.lang === point.lang && (g.id === point.id || g.pattern === point.pattern));
+  const sentence = full?.sentence || point.sentence || "";
+  const answer = full?.answer || point.answer || undefined;
+  const wrong = full?.wrong?.length ? full.wrong : point.wrong ?? [];
+  const translation = full?.translation || point.translation || undefined;
+
+  let example = sentence;
+  let highlight: string | undefined;
+  if (answer && sentence.includes("___")) {
+    example = sentence.replace("___", answer);
+    highlight = answer;
+  } else {
+    highlight = buildBlank({ pattern: point.pattern, sentence })?.core;
+  }
   return {
-    id: `${lang}-grammar-points-${lessonNumber}`,
-    course: "grammar",
-    title: groupTitle ? `${groupTitle} · Bài ${lessonNumber}` : `Mẫu ngữ pháp · Bài ${lessonNumber}`,
-    subtitle: `${items.length} mẫu câu cần nắm`,
-    explanation: groupTitle
-      ? `Bài này gom các mẫu thuộc nhóm “${groupTitle}”. Đọc nghĩa từng mẫu, rồi tự đặt một câu mới để kiểm tra xem mình hiểu cách dùng chưa.`
-      : "Tập trung vào quan hệ ý nghĩa của mẫu câu. Hãy đọc cả cấu trúc và nghĩa tiếng Việt, sau đó phân biệt nó với các mẫu gần nghĩa.",
-    examples: items.slice(0, 3).map((item) => `${item.pattern} — ${item.meaning}`),
-    practiceCount: questions.length,
-    questions,
+    id: point.id,
+    lang: point.lang,
+    pattern: point.pattern,
+    meaning: point.meaning,
+    sentence,
+    example,
+    highlight,
+    translation,
+    answer,
+    wrong,
   };
 }
 
-function grammarExerciseLesson(lang: Lang, items: Grammar[], lessonNumber: number): Lesson {
-  const questions = items.map((item) => createChoice(
-    "Ngữ pháp · Điền vào chỗ trống",
-    item.sentence,
-    item.answer,
-    [item.answer, ...item.wrong],
-    item.translation
-      ? `Đáp án là “${item.answer}”. ${item.translation}`
-      : `Đáp án là “${item.answer}”. Đọc lại cả câu để kiểm tra cấu trúc.`,
-  ));
-  const typingQuestions = shuffle(items).map((item) => ({
-    kind: "typing" as const,
-    label: "Ngữ pháp · Gõ vào chỗ trống",
-    prompt: item.sentence,
-    sub: item.translation ? `Gõ phần còn thiếu · Nghĩa: ${item.translation}` : "Gõ phần còn thiếu trong câu",
-    choices: [],
-    answers: [item.answer],
-    explanation: item.translation
-      ? `Đáp án là “${item.answer}”. ${item.translation}`
-      : `Đáp án là “${item.answer}”. Đọc lại cả câu để kiểm tra cấu trúc.`,
-  }));
+function grammarLesson(lang: Lang, points: GrammarPoint[], lessonNumber: number): Lesson {
+  const items = points.map(resolveGrammar);
+  const groupTitle = points[0]?.groupTitle;
+  const bank = grammarPointBank.filter((item) => item.lang === lang);
+  const meaningPool = bank.map((item) => item.meaning);
+  const patternPool = bank.map((item) => item.pattern);
+  const blankPool = bank.map((item) => displayCore(item.pattern));
+
+  const choiceQuestions: Question[] = [];
+  const typingQuestions: Question[] = [];
+
+  for (const item of items) {
+    const explanation = `Mẫu ${item.pattern}: ${item.meaning}.`
+      + (item.example ? ` Ví dụ: ${item.example}${item.translation ? ` (${item.translation})` : ""}` : "");
+
+    // 1) Chọn nghĩa của mẫu câu
+    choiceQuestions.push(createChoice("Ngữ pháp · Chọn nghĩa", item.pattern, item.meaning, meaningPool, explanation));
+    // 2) Chọn mẫu câu đúng theo nghĩa
+    choiceQuestions.push(createChoice("Ngữ pháp · Chọn mẫu câu", item.meaning, item.pattern, patternPool, explanation));
+
+    // 3) Điền vào chỗ trống (chọn + gõ)
+    if (item.answer && item.sentence.includes("___")) {
+      const sub = item.translation ? `Nghĩa: ${item.translation}` : undefined;
+      choiceQuestions.push(createChoice(
+        "Ngữ pháp · Điền vào chỗ trống",
+        item.sentence,
+        item.answer,
+        [item.answer, ...item.wrong],
+        explanation,
+        sub,
+      ));
+      typingQuestions.push({
+        kind: "typing",
+        label: "Ngữ pháp · Gõ vào chỗ trống",
+        prompt: item.sentence,
+        sub: sub ? `Gõ phần còn thiếu · ${sub}` : "Gõ phần còn thiếu trong câu",
+        choices: [],
+        answers: [item.answer],
+        explanation,
+      });
+    } else {
+      const blank = buildBlank(item);
+      if (blank) {
+        const distractors = blankPool.filter(
+          (c) => c !== blank.core && !c.includes(blank.core) && !blank.core.includes(c),
+        );
+        choiceQuestions.push(createChoice(
+          "Ngữ pháp · Điền vào chỗ trống",
+          blank.text,
+          blank.core,
+          distractors,
+          explanation,
+          `Nghĩa: ${item.meaning}`,
+        ));
+        typingQuestions.push({
+          kind: "typing",
+          label: "Ngữ pháp · Gõ vào chỗ trống",
+          prompt: blank.text,
+          sub: `Gõ phần còn thiếu · Nghĩa: ${item.meaning}`,
+          choices: [],
+          answers: blank.answers,
+          explanation,
+        });
+      }
+    }
+  }
+
+  const questions = shuffle(choiceQuestions);
+  const typing = shuffle(typingQuestions);
   return {
-    id: `${lang}-grammar-exercises-${lessonNumber}`,
+    id: `${lang}-grammar-${lessonNumber}`,
     course: "grammar",
-    title: `Điền vào chỗ trống · Bài ${lessonNumber}`,
-    subtitle: `${items.length} câu thực hành`,
-    explanation: "Đọc hết câu trước khi chọn. Xác định chủ thể, thời điểm và quan hệ giữa các vế; sau đó thử từng đáp án trong câu để nghe xem câu có tự nhiên và đúng ngữ pháp không.",
-    examples: items.slice(0, 3).map((item) => `${item.sentence} → ${item.answer}`),
-    practiceCount: questions.length + typingQuestions.length,
+    title: groupTitle ? `${groupTitle} · Bài ${lessonNumber}` : `Ngữ pháp · Bài ${lessonNumber}`,
+    subtitle: `${items.length} ngữ pháp · ${items.slice(0, 2).map((i) => displayCore(i.pattern)).join(" · ")}`,
+    explanation: `Mỗi bài gồm tối đa ${GRAMMAR_PER_LESSON} ngữ pháp. Xem trước danh sách, đọc cách dùng và ví dụ của từng mẫu, rồi luyện chọn nghĩa, điền vào chỗ trống và gõ đáp án.`,
+    examples: items.slice(0, 3).map((item) => `${item.pattern} — ${item.meaning}`),
+    grammarItems: items,
+    practiceCount: questions.length + typing.length,
     questions,
-    typingQuestions,
+    typingQuestions: typing,
   };
 }
 
@@ -302,17 +431,14 @@ function rebuildCourses(): void {
       const key = point.group || point.groupTitle || "general";
       groups.set(key, [...(groups.get(key) ?? []), point]);
     }
-    const pointLessons: Lesson[] = [];
-    let pointLessonNumber = 0;
+    const grammarLessons: Lesson[] = [];
+    let grammarLessonNumber = 0;
     for (const groupItems of groups.values()) {
-      for (const batch of chunks(groupItems, 6)) {
-        pointLessonNumber++;
-        pointLessons.push(grammarPointLesson(lang, batch, pointLessonNumber));
+      for (const batch of chunks(groupItems, GRAMMAR_PER_LESSON)) {
+        grammarLessonNumber++;
+        grammarLessons.push(grammarLesson(lang, batch, grammarLessonNumber));
       }
     }
-    const fillLessons = chunks(grammarBank.filter((item) => item.lang === lang), 6)
-      .map((items, index) => grammarExerciseLesson(lang, items, index + 1));
-    const grammarLessons = [...pointLessons, ...fillLessons];
 
     courseBank.push({
       id: "vocab",
@@ -325,7 +451,7 @@ function rebuildCourses(): void {
       id: "grammar",
       lang,
       title: "Ngữ pháp",
-      description: "Hiểu mẫu câu qua giải thích và bài tập điền đáp án.",
+      description: "Mỗi bài 5 ngữ pháp: xem trước, học cách dùng rồi luyện tập.",
       icon: "🧩",
       lessons: grammarLessons,
     });

@@ -81,7 +81,6 @@
   .learning-stats { @apply mb-5 rounded-2xl border border-sugar/18 bg-cream-soft p-3.5; }
   .stats-header { @apply mb-2.5 flex items-center justify-between gap-2.5; }
   .stats-toggle { @apply inline-flex min-h-[34px] flex-none items-center gap-1.5 rounded-full border border-edge bg-paper px-3 py-1 text-[0.8rem] font-bold text-[#7f6759] transition-colors duration-150 hover:border-rose-deep hover:bg-blush-hover; }
-  .stats-toggle-icon { @apply inline-block text-[0.85rem] transition-transform duration-150; }
   .learning-stats.is-collapsed .stats-toggle-icon { @apply -rotate-90; }
   .learning-stats.is-collapsed .stats-summary { @apply mb-0; }
   .management-chart[hidden] { @apply hidden; }
@@ -996,4 +995,57 @@ body.typing-run-active { overflow: hidden; overscroll-behavior: none; }
   .ask-ai-button { @apply mt-4 cursor-pointer rounded-xl border border-dashed border-[#cba6a1] bg-blush-soft px-[15px] py-[9px] text-[0.88rem] font-bold text-rose-ink
     transition-colors duration-150 hover:border-rose-deep hover:bg-blush-hover hover:text-[#8f555e]; }
   body.typing-run-active #ai-chat { @apply hidden; }
+}
+
+/* Thêm vào cuối style.css — giao diện học ngữ pháp */
+.grammar-preview-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.grammar-preview-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 14px;
+}
+
+.grammar-preview-list li div {
+  display: grid;
+  gap: 2px;
+}
+
+.grammar-preview-list li small {
+  opacity: 0.7;
+  line-height: 1.4;
+}
+
+.grammar-pattern {
+  font-size: clamp(1.6rem, 6vw, 2.4rem);
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.grammar-example {
+  font-size: 1.15rem;
+  line-height: 1.8;
+  margin: 8px 0 0;
+}
+
+.grammar-translation {
+  margin: 4px 0 0;
+  opacity: 0.75;
+}
+
+.grammar-mark {
+  background: rgba(255, 200, 0, 0.35);
+  color: inherit;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-weight: 700;
 }

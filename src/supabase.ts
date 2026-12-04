@@ -8,19 +8,25 @@ async function readTable<T>(table: string): Promise<T[]> {
     throw new Error("Thiếu cấu hình Supabase trong file .env.local.");
   }
 
-  const url = new URL(`${projectUrl}/rest/v1/${table}`);
-  url.searchParams.set("select", "*");
-  url.searchParams.set("order", "sort_order.asc");
-  url.searchParams.set("limit", "1000");
+  const request = (withOrder: boolean) => {
+    const url = new URL(`${projectUrl}/rest/v1/${table}`);
+    url.searchParams.set("select", "*");
+    if (withOrder) url.searchParams.set("order", "sort_order.asc");
+    url.searchParams.set("limit", "1000");
+    return fetch(url, {
+      headers: {
+        apikey: publishableKey,
+        Authorization: `Bearer ${publishableKey}`,
+      },
+    });
+  };
 
-  const response = await fetch(url, {
-    headers: {
-      apikey: publishableKey,
-      Authorization: `Bearer ${publishableKey}`,
-    },
-  });
+  let response = await request(true);
+  // Bảng không có cột sort_order sẽ trả 400: thử lại không sắp xếp
+  if (response.status === 400) response = await request(false);
   if (!response.ok) {
-    throw new Error(`Không đọc được bảng ${table} (${response.status}).`);
+    const detail = (await response.text().catch(() => "")).slice(0, 200);
+    throw new Error(`Không đọc được bảng ${table} (${response.status}). ${detail}`.trim());
   }
   return (await response.json()) as T[];
 }

@@ -223,6 +223,21 @@ function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
 
 const PARTICLE_START = /^[をにとのがはで]/;
 
+// Nhận các kiểu chỗ trống: ___ / ＿＿ / （　） / ( )
+const BLANK = /[_＿]{2,}|[（(][\s　]*[）)]/;
+
+// Ghép mẫu câu với một dòng bài tập: trùng pattern, hoặc câu (đã điền đáp án) chứa mẫu câu
+function findGrammarRow(point: GrammarPoint): Grammar | undefined {
+  const rows = grammarBank.filter((g) => g.lang === point.lang);
+  const exact = rows.find((g) => g.pattern === point.pattern);
+  if (exact) return exact;
+  for (const core of coreCandidates(point.pattern)) {
+    const hit = rows.find((g) => g.sentence.replace(BLANK, g.answer || "").includes(core));
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
 // "～ ( が ) ゆえ ( に )" / "〜を余儀なくされる / 〜を余儀なくさせる" -> các dạng thuần
 function patternAlternatives(pattern: string): string[] {
   return pattern
@@ -278,7 +293,7 @@ function buildBlank(item: { pattern: string; sentence: string }):
 type ResolvedGrammar = GrammarStudyItem & { sentence: string; answer?: string; wrong: string[] };
 
 function resolveGrammar(point: GrammarPoint): ResolvedGrammar {
-  const full = grammarBank.find((g) => g.lang === point.lang && (g.id === point.id || g.pattern === point.pattern));
+  const full = findGrammarRow(point);
   const sentence = full?.sentence || point.sentence || "";
   const answer = full?.answer || point.answer || undefined;
   const wrong = full?.wrong?.length ? full.wrong : point.wrong ?? [];
@@ -286,8 +301,8 @@ function resolveGrammar(point: GrammarPoint): ResolvedGrammar {
 
   let example = sentence;
   let highlight: string | undefined;
-  if (answer && sentence.includes("___")) {
-    example = sentence.replace("___", answer);
+  if (answer && BLANK.test(sentence)) {
+    example = sentence.replace(BLANK, answer);
     highlight = answer;
   } else {
     highlight = buildBlank({ pattern: point.pattern, sentence })?.core;
@@ -327,7 +342,7 @@ function grammarLesson(lang: Lang, points: GrammarPoint[], lessonNumber: number)
     choiceQuestions.push(createChoice("Ngữ pháp · Chọn mẫu câu", item.meaning, item.pattern, patternPool, explanation));
 
     // 3) Điền vào chỗ trống (chọn + gõ)
-    if (item.answer && item.sentence.includes("___")) {
+    if (item.answer && BLANK.test(item.sentence)) {
       const sub = item.translation ? `Nghĩa: ${item.translation}` : undefined;
       choiceQuestions.push(createChoice(
         "Ngữ pháp · Điền vào chỗ trống",
@@ -486,7 +501,8 @@ export function setQuizData(data: QuizData): void {
   const localJapaneseGrammar = localGrammar.filter((item) => item.lang === "ja");
   grammarBank = [
     ...localEnglishGrammar,
-    ...(remoteJapaneseGrammar.length ? remoteJapaneseGrammar : localJapaneseGrammar),
+    ...remoteJapaneseGrammar,
+    ...localJapaneseGrammar, // dự phòng: câu ví dụ trong grammar.ts
   ];
 
   const localPoints = localGrammar.map(({ id, lang, pattern, meaning }) => ({ id, lang, pattern, meaning }))

@@ -972,8 +972,11 @@ body.typing-run-active { overflow: hidden; overscroll-behavior: none; }
 /* ===== AI chat (Tailwind @apply) ===== */
 @layer components {
   #ai-chat { @apply fixed right-4 bottom-4 z-40 font-[inherit] narrow:right-3 narrow:bottom-[30px]; }
-  #ai-chat-toggle { @apply grid size-[54px] cursor-pointer place-items-center rounded-full border-[3px] border-paper bg-sugar text-2xl text-white
-    shadow-[0_10px_26px_rgba(91,66,51,0.25)] transition duration-150 hover:-translate-y-0.5 hover:bg-brown narrow:size-12 narrow:text-[1.3rem]; }
+#ai-chat-toggle {
+  @apply grid size-[90px] cursor-pointer place-items-center
+    overflow-visible border-0 bg-transparent p-0 shadow-none
+    hover:bg-transparent;
+}
   #ai-chat-panel { @apply absolute right-0 bottom-[68px] flex h-[min(480px,calc(100dvh-120px))] w-[min(370px,calc(100vw-32px))] flex-col overflow-hidden rounded-[22px] border border-sugar/22 bg-paper text-ink
     shadow-[0_24px_65px_rgba(91,66,51,0.2)] narrow:bottom-[78px]; }
   #ai-chat-panel[hidden] { @apply hidden; }
@@ -1068,3 +1071,10 @@ body.typing-run-active { overflow: hidden; overscroll-behavior: none; }
 .comparison-group li p { margin: 2px 0; }
 .comparison-tip { margin: 6px 0 0; font-weight: 600; }
 .comparison-details summary { cursor: pointer; margin: 6px 0; }
+
+#ai-chat-toggle svg {
+  width: 100px;
+  height: 100px;
+  display: block;
+  background: transparent;
+}

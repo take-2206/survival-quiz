@@ -1,3 +1,4 @@
+import { mountRobotMascot } from "./robotMascot";
 type Msg = { role: "user" | "assistant"; content: string };
 
 let sendMessage: ((text: string) => Promise<void>) | undefined;
@@ -30,8 +31,8 @@ export function initChat(getContext: () => string): void {
   const root = document.createElement("div");
   root.id = "ai-chat";
   root.innerHTML = `
-    <button id="ai-chat-toggle" type="button" aria-label="Mở trợ lý AI">
-<img src="/chat.png" alt="" />    </button>
+  <button id="ai-chat-toggle" type="button" aria-label="Mở trợ lý AI"></button>
+  
     <section id="ai-chat-panel" hidden>
       <header><strong>Trợ lý AI</strong><button id="ai-chat-close" type="button" aria-label="Đóng">✕</button></header>
       <div id="ai-chat-log" aria-live="polite"></div>
@@ -41,8 +42,10 @@ export function initChat(getContext: () => string): void {
       </form>
     </section>
   `;
-  document.body.appendChild(root);
+    document.body.appendChild(root);
+  mountRobotMascot(root.querySelector<HTMLElement>("#ai-chat-toggle")!, { size: 56 });
 
+ 
   const panel = root.querySelector<HTMLElement>("#ai-chat-panel")!;
   const log = root.querySelector<HTMLDivElement>("#ai-chat-log")!;
   const input = root.querySelector<HTMLInputElement>("#ai-chat-input")!;

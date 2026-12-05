@@ -74,6 +74,7 @@ export type Question = {
   answers: string[];
   explanation: string;
   passage?: string;
+  notePattern?: string; // mẫu ngữ pháp liên quan, để hiện ghi chú của người học
 };
 
 export type Lesson = {
@@ -333,6 +334,8 @@ function grammarLesson(lang: Lang, points: GrammarPoint[], lessonNumber: number)
   const typingQuestions: Question[] = [];
 
   for (const item of items) {
+    const choiceStart = choiceQuestions.length;
+    const typingStart = typingQuestions.length;
     const explanation = `Mẫu ${item.pattern}: ${item.meaning}.`
       + (item.translation ? ` Nghĩa câu ví dụ: ${item.translation}` : "");
 
@@ -385,6 +388,9 @@ function grammarLesson(lang: Lang, points: GrammarPoint[], lessonNumber: number)
           explanation,
         });
       }
+    }
+    for (const question of [...choiceQuestions.slice(choiceStart), ...typingQuestions.slice(typingStart)]) {
+      question.notePattern = item.pattern;
     }
   }
 
@@ -593,6 +599,187 @@ export function addToNotebook(lang: Lang, pairs: StudyPair[]): void {
 export function removeFromNotebook(lang: Lang, terms: string[]): void {
   const drop = new Set(terms);
   writeNotebook(readNotebook().filter((item) => item.lang !== lang || !drop.has(item.term)));
+}
+
+// ===== THAY THẾ toàn bộ đoạn từ `const GRAMMAR_NOTES_KEY = ...` đến hết hàm `getGrammarNotes` trong quiz.ts =====
+
+const GRAMMAR_NOTES_KEY = "survival-quiz-grammar-notes"; // bản cũ: 1 ghi chú / 1 mẫu câu (chỉ còn đọc để chuyển đổi)
+const GRAMMAR_NOTES_V2_KEY = "survival-quiz-grammar-notes-v2";
+
+export type GrammarComparisonItem = { pattern: string; nuance: string; example: string };
+export type GrammarComparisonGroup = { meaning: string; tip: string; items: GrammarComparisonItem[] };
+export type GrammarComparison = { summary: string; groups: GrammarComparisonGroup[] };
+
+// Một ghi chú gắn với NHIỀU mẫu ngữ pháp; comparison là kết quả AI (nếu người học đã bấm so sánh và lưu)
+export type GrammarNote = {
+  id: string;
+  lang: Lang;
+  patterns: string[];
+  text: string;
+  comparison?: GrammarComparison;
+  updatedAt: number;
+};
+export type GrammarNoteView = GrammarNote & { meanings: string[] };
+
+function isComparison(value: unknown): value is GrammarComparison {
+  const c = value as Partial<GrammarComparison> | null;
+  return !!c && typeof c.summary === "string" && Array.isArray(c.groups)
+    && c.groups.every((g) => !!g && typeof g.meaning === "string" && typeof g.tip === "string" && Array.isArray(g.items)
+      && g.items.every((i) => !!i && typeof i.pattern === "string" && typeof i.nuance === "string" && typeof i.example === "string"));
+}
+
+// Chuyển ghi chú bản cũ (khóa `lang:pattern`) sang dạng mới, không làm mất dữ liệu
+function readLegacyGrammarNotes(): GrammarNote[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(GRAMMAR_NOTES_KEY) ?? "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+    const result: GrammarNote[] = [];
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const entry = value as { text?: unknown; updatedAt?: unknown } | null;
+      const sep = key.indexOf(":");
+      const langPart = key.slice(0, sep);
+      if (sep < 0 || (langPart !== "en" && langPart !== "ja")) continue;
+      if (typeof entry?.text !== "string" || !entry.text.trim()) continue;
+      result.push({
+        id: `legacy-${key}`,
+        lang: langPart,
+        patterns: [key.slice(sep + 1)],
+        text: entry.text,
+        updatedAt: Number(entry.updatedAt) || 0,
+      });
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+function readGrammarNotes(): GrammarNote[] {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(GRAMMAR_NOTES_V2_KEY);
+  } catch {
+    return [];
+  }
+  if (raw === null) return readLegacyGrammarNotes();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const result: GrammarNote[] = [];
+    for (const item of parsed as Partial<GrammarNote>[]) {
+      if (typeof item?.id !== "string" || (item.lang !== "en" && item.lang !== "ja")) continue;
+      if (!Array.isArray(item.patterns) || !item.patterns.length || !item.patterns.every((p) => typeof p === "string")) continue;
+      result.push({
+        id: item.id,
+        lang: item.lang,
+        patterns: item.patterns,
+        text: typeof item.text === "string" ? item.text : "",
+        comparison: isComparison(item.comparison) ? item.comparison : undefined,
+        updatedAt: Number(item.updatedAt) || 0,
+      });
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+function writeGrammarNotes(items: GrammarNote[]): boolean {
+  try {
+    localStorage.setItem(GRAMMAR_NOTES_V2_KEY, JSON.stringify(items));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function newNoteId(): string {
+  return `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function isSingleNoteOf(note: GrammarNote, lang: Lang, pattern: string): boolean {
+  return note.lang === lang && note.patterns.length === 1 && note.patterns[0] === pattern;
+}
+
+// Ghi chú riêng của 1 mẫu câu (ô ghi chú trong màn hình học từng mẫu)
+export function getGrammarNote(lang: Lang, pattern: string): string {
+  return readGrammarNotes().find((note) => isSingleNoteOf(note, lang, pattern))?.text ?? "";
+}
+
+// Lưu ghi chú riêng của 1 mẫu câu; nội dung rỗng nghĩa là xóa. Trả về false nếu trình duyệt chặn bộ nhớ.
+export function setGrammarNote(lang: Lang, pattern: string, text: string): boolean {
+  const all = readGrammarNotes();
+  const value = text.trim();
+  const index = all.findIndex((note) => isSingleNoteOf(note, lang, pattern));
+  if (index >= 0) {
+    if (value || all[index].comparison) all[index] = { ...all[index], text: value, updatedAt: Date.now() };
+    else all.splice(index, 1);
+  } else if (value) {
+    all.push({ id: newNoteId(), lang, patterns: [pattern], text: value, updatedAt: Date.now() });
+  } else {
+    return true;
+  }
+  return writeGrammarNotes(all);
+}
+
+// Mọi ghi chú có chứa mẫu câu này (kể cả ghi chú so sánh nhiều mẫu)
+export function getNotesForPattern(lang: Lang, pattern: string): GrammarNote[] {
+  return readGrammarNotes().filter((note) => note.lang === lang && note.patterns.includes(pattern));
+}
+
+// Các dòng nhắc hiện khi trả lời sai: ghi chú của người học + sắc thái AI đã phân tích cho mẫu này
+export function getNoteHintsForPattern(lang: Lang, pattern: string): string[] {
+  const hints: string[] = [];
+  for (const note of getNotesForPattern(lang, pattern)) {
+    if (note.text.trim()) hints.push(note.text.trim());
+    const nuance = note.comparison?.groups.flatMap((g) => g.items).find((item) => item.pattern === pattern)?.nuance;
+    if (nuance) hints.push(nuance);
+  }
+  return hints;
+}
+
+export function getGrammarNoteList(lang: Lang): GrammarNoteView[] {
+  return readGrammarNotes()
+    .filter((note) => note.lang === lang)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((note) => ({
+      ...note,
+      meanings: note.patterns.map(
+        (pattern) => grammarPointBank.find((item) => item.lang === lang && item.pattern === pattern)?.meaning ?? "",
+      ),
+    }));
+}
+
+export function saveGrammarNote(input: {
+  id?: string;
+  lang: Lang;
+  patterns: string[];
+  text: string;
+  comparison?: GrammarComparison;
+}): { ok: true } | { ok: false; error: string } {
+  const patterns = [...new Set(input.patterns)];
+  const text = input.text.trim();
+  if (!patterns.length) return { ok: false, error: "Hãy chọn ít nhất một mẫu ngữ pháp." };
+  if (!text && !input.comparison) return { ok: false, error: "Hãy nhập ghi chú hoặc bấm “AI so sánh” trước khi lưu." };
+  const all = readGrammarNotes();
+  const note: GrammarNote = {
+    id: input.id ?? newNoteId(),
+    lang: input.lang,
+    patterns,
+    text,
+    comparison: input.comparison,
+    updatedAt: Date.now(),
+  };
+  const index = input.id ? all.findIndex((item) => item.id === input.id) : -1;
+  if (index >= 0) all[index] = note;
+  else all.push(note);
+  return writeGrammarNotes(all)
+    ? { ok: true }
+    : { ok: false, error: "Không lưu được: trình duyệt đang tắt bộ nhớ cục bộ." };
+}
+
+export function deleteGrammarNote(id: string): void {
+  writeGrammarNotes(readGrammarNotes().filter((note) => note.id !== id));
 }
 
 const CUSTOM_WORDS_KEY = "survival-quiz-custom-words";

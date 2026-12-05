@@ -1049,3 +1049,22 @@ body.typing-run-active { overflow: hidden; overscroll-behavior: none; }
   border-radius: 4px;
   font-weight: 700;
 }
+
+/* Thêm vào cuối src/style.css — chỉnh màu cho khớp theme của bạn */
+.pattern-picker { max-height: 260px; overflow-y: auto; display: grid; gap: 6px; padding: 8px; border: 1px solid rgba(0,0,0,.12); border-radius: 12px; background: rgba(255,255,255,.6); }
+.pattern-option { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.pattern-option[hidden] { display: none; }
+.pattern-option:hover { background: rgba(0,0,0,.04); }
+.pattern-option input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.pattern-option span { display: grid; gap: 2px; }
+.pattern-option small { opacity: .7; }
+.pattern-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.pattern-chip { border: 1px solid rgba(0,0,0,.15); background: rgba(0,0,0,.05); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: .85rem; cursor: pointer; }
+.pattern-chip.is-static { cursor: default; }
+.comparison-card { border: 1px solid rgba(0,0,0,.12); border-radius: 12px; padding: 14px 16px; margin: 10px 0; background: rgba(255,255,255,.7); }
+.comparison-card h3, .comparison-card h4 { margin: 0 0 6px; }
+.comparison-group { margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(0,0,0,.15); }
+.comparison-group ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 8px; }
+.comparison-group li p { margin: 2px 0; }
+.comparison-tip { margin: 6px 0 0; font-weight: 600; }
+.comparison-details summary { cursor: pointer; margin: 6px 0; }

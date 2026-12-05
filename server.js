@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import "dotenv/config";
 import rateLimit from "express-rate-limit";
 import { GoogleGenAI } from "@google/genai";
+import { compareGrammar, parseItems } from "./api/_compareGrammar.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -50,6 +51,18 @@ app.post("/api/chat", async (req, res) => {
     res.json({ reply: response.text ?? "" });
   } catch (err) {
     console.error("Lỗi Gemini:", err?.message ?? err);
+    res.status(500).json({ error: "Lỗi khi gọi AI" });
+  }
+});
+
+app.post("/api/compare-grammar", async (req, res) => {
+  try {
+    if (!process.env.GEMINI_API_KEY) return res.status(500).json({ error: "Thiếu GEMINI_API_KEY" });
+    const items = parseItems(req.body);
+    if (items.length < 2) return res.status(400).json({ error: "Hãy chọn ít nhất 2 mẫu ngữ pháp" });
+    res.json({ comparison: await compareGrammar(items, req.body?.lang === "en" ? "en" : "ja") });
+  } catch (err) {
+    console.error("Lỗi so sánh ngữ pháp:", err?.message ?? err);
     res.status(500).json({ error: "Lỗi khi gọi AI" });
   }
 });

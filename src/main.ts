@@ -3,10 +3,13 @@ import {
   addCustomWord, buildCustomLesson, getChapterChallenge, getCourseChapters, getCourses,
   getCustomWords, getLesson, getLessons, getNotebook, isTypedAnswerCorrect, removeCustomWord,
   removeFromNotebook, setQuizData, updateWordStudyFields,
+  deleteGrammarNote, getGrammarNote, getGrammarNoteList, getNoteHintsForPattern,
+  getNotesForPattern, saveGrammarNote, setGrammarNote,
 } from "./quiz";
 import { renderMatchSetup } from "./match";
 import { renderTypingRunSetup } from "./typingRun";
-import type { Course, CourseId, Lang, Lesson, Question } from "./quiz";
+import type { Course, CourseId, GrammarComparison, Lang, Lesson, Question } from "./quiz";
+import { requestGrammarComparison } from "./compare";
 import { getSupabaseConfigStatus, loadQuizData, saveWordStudyEdits } from "./supabase";
 import { askAI, initChat } from "./chat";
 
@@ -333,6 +336,13 @@ function renderLessons(): void {
         </button>
       </div>
     ` : ""}
+    ${course.id === "grammar" ? `
+      <div class="lesson-shortcuts-row">
+        <button class="custom-words-card" id="open-grammar-notes">
+          <span class="course-copy"><strong>📝 Ghi chú ngữ pháp</strong></span>
+        </button>
+      </div>
+    ` : ""}
     <div class="chapter-list">
       ${chapters.map((chapter, chapterIndex) => {
         const chapterDone = chapter.filter((unit) => isLessonComplete(unit.id)).length;
@@ -377,6 +387,7 @@ function renderLessons(): void {
   document.querySelector<HTMLButtonElement>("#open-notebook")?.addEventListener("click", renderNotebook);
   document.querySelector<HTMLButtonElement>("#play-learned-match")?.addEventListener("click", startLearnedMatch);
   document.querySelector<HTMLButtonElement>("#play-typing-run")?.addEventListener("click", startTypingRunGame);
+  document.querySelector<HTMLButtonElement>("#open-grammar-notes")?.addEventListener("click", () => renderGrammarNotes());
   app.querySelectorAll<HTMLButtonElement>("[data-lesson]").forEach((button) => {
     button.addEventListener("click", () => {
       lesson = getLesson(button.dataset.lesson ?? "");
@@ -750,7 +761,7 @@ function renderGrammarLesson(): void {
         ${items.map((entry, index) => `
           <li>
             <span class="study-index">${String(index + 1).padStart(2, "0")}</span>
-            <div><strong>${escapeHtml(entry.pattern)}</strong><small>${escapeHtml(entry.meaning)}</small></div>
+            <div><strong>${escapeHtml(entry.pattern)}${getNotesForPattern(entry.lang, entry.pattern).length ? ` <span class="note-badge" title="Bạn đã ghi chú mẫu này">📝</span>` : ""}</strong><small>${escapeHtml(entry.meaning)}</small></div>
           </li>
         `).join("")}
       </ol>
@@ -780,6 +791,15 @@ function renderGrammarLesson(): void {
           ${item.translation ? `<p class="grammar-translation">${escapeHtml(item.translation)}</p>` : ""}
         ` : `<p class="study-hint">Mẫu này chưa có câu ví dụ.</p>`}
       </section>
+      <section class="note-block">
+        <h2>📝 Ghi chú của tôi</h2>
+        <p class="note-hint">Ghi cách phân biệt mẫu này với mẫu gần nghĩa, hoặc mẹo nhớ của riêng bạn.</p>
+        <textarea id="grammar-note" rows="4" maxlength="1000" placeholder="Ví dụ: khác với ～ということもあって ở chỗ …">${escapeHtml(getGrammarNote(item.lang, item.pattern))}</textarea>
+        <div class="note-actions">
+          <button class="secondary-button" id="save-note" type="button">Lưu ghi chú</button>
+          <span class="study-edit-status" id="note-status" aria-live="polite"></span>
+        </div>
+      </section>
       <div class="lesson-action">
         <span>${isLast ? `${lesson.practiceCount} câu luyện tập đang chờ` : `Còn ${total - step} ngữ pháp nữa`}</span>
         <div class="lesson-buttons">
@@ -797,7 +817,27 @@ function renderGrammarLesson(): void {
     ${body}
   `;
 
+  const noteInput = document.querySelector<HTMLTextAreaElement>("#grammar-note");
+  const noteStatus = document.querySelector<HTMLSpanElement>("#note-status");
+  let savedNote = item ? getGrammarNote(item.lang, item.pattern) : "";
+  const saveNote = (): void => {
+    if (!item || !noteInput) return;
+    const value = noteInput.value.trim();
+    if (value === savedNote) return;
+    const ok = setGrammarNote(item.lang, item.pattern, value);
+    if (ok) savedNote = value;
+    if (noteStatus) {
+      noteStatus.textContent = ok
+        ? (value ? "Đã lưu." : "Đã xóa ghi chú.")
+        : "Không lưu được: trình duyệt đang tắt bộ nhớ cục bộ.";
+      noteStatus.className = ok ? "study-edit-status" : "study-edit-status is-error";
+    }
+  };
+  document.querySelector<HTMLButtonElement>("#save-note")?.addEventListener("click", saveNote);
+  noteInput?.addEventListener("blur", saveNote);
+
   document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", () => {
+    saveNote();
     if (step === 0) {
       renderLessons();
       return;
@@ -807,6 +847,7 @@ function renderGrammarLesson(): void {
     window.scrollTo(0, 0);
   });
   document.querySelector<HTMLButtonElement>("#grammar-next")!.addEventListener("click", () => {
+    saveNote();
     if (isLast) {
       startPractice();
       return;
@@ -816,6 +857,228 @@ function renderGrammarLesson(): void {
     window.scrollTo(0, 0);
   });
   bindSpeakButtons();
+}
+
+// Trang tổng hợp ghi chú ngữ pháp: xem, thêm, sửa, xóa
+// ===== THAY THẾ toàn bộ hàm `renderGrammarNotes` cũ trong main.ts bằng đoạn này =====
+// (đặt ngay vị trí cũ, sau renderGrammarLesson và trước startPractice)
+
+type NoteDraft = { id?: string; patterns: string[]; text: string; comparison?: GrammarComparison };
+let noteDraft: NoteDraft = { patterns: [], text: "" };
+
+function comparisonHtml(comparison: GrammarComparison): string {
+  return `
+    <section class="comparison-card">
+      <h3>🤖 So sánh các ngữ pháp</h3>
+      ${comparison.summary ? `<p class="comparison-summary">${escapeHtml(comparison.summary)}</p>` : ""}
+      ${comparison.groups.map((group) => `
+        <div class="comparison-group">
+          <h4>≈ ${escapeHtml(group.meaning)}</h4>
+          <ul>
+            ${group.items.map((item) => `
+              <li>
+                <strong>${escapeHtml(item.pattern)}</strong>
+                ${item.nuance ? `<p>${escapeHtml(item.nuance)}</p>` : ""}
+                ${item.example ? `<p class="grammar-translation">${escapeHtml(item.example)}</p>` : ""}
+              </li>
+            `).join("")}
+          </ul>
+          ${group.tip ? `<p class="comparison-tip">💡 ${escapeHtml(group.tip)}</p>` : ""}
+        </div>
+      `).join("")}
+    </section>
+  `;
+}
+
+// Trang ghi chú ngữ pháp: chọn nhiều mẫu → (tùy chọn) nhờ AI so sánh → lưu
+function renderGrammarNotes(message = ""): void {
+  const notes = getGrammarNoteList(lang);
+
+  // Thông tin từng mẫu câu (nghĩa + ví dụ) để hiển thị và gửi cho AI
+  const info = new Map<string, { meaning: string; example: string }>();
+  for (const unit of getLessons(lang, "grammar")) {
+    for (const entry of unit.grammarItems ?? []) {
+      if (!info.has(entry.pattern)) info.set(entry.pattern, { meaning: entry.meaning, example: entry.example });
+    }
+  }
+  for (const note of notes) {
+    note.patterns.forEach((pattern, index) => {
+      if (!info.has(pattern)) info.set(pattern, { meaning: note.meanings[index] ?? "", example: "" });
+    });
+  }
+  const options = [...info.entries()].map(([pattern, value]) => ({ pattern, ...value }));
+
+  app.innerHTML = `
+    <header class="page-header">
+      <button class="back-button" id="back">← Danh sách bài</button>
+      <span class="header-tag">📝 Ghi chú ngữ pháp</span>
+    </header>
+    <section class="page-intro compact-intro">
+      <p class="eyebrow">📝 GHI CHÚ</p>
+      <h1>Ghi chú ngữ pháp</h1>
+      <p>Chọn nhiều mẫu câu cùng lúc để so sánh. Bấm “AI so sánh” để AI gom các mẫu có nghĩa tiếng Việt giống nhau và chỉ ra điểm khác biệt, rồi bạn chỉ cần lưu. Ghi chú được lưu ngay trên trình duyệt này.</p>
+    </section>
+    <form class="word-form" id="note-form" autocomplete="off">
+      ${noteDraft.id ? `<p class="note-hint">✎ Đang sửa một ghi chú đã lưu.</p>` : ""}
+      <label>Chọn các mẫu ngữ pháp (chọn nhiều để so sánh)
+        <input type="search" id="pattern-search" placeholder="Tìm theo mẫu câu hoặc nghĩa…" />
+      </label>
+      <div class="pattern-chips" id="pattern-chips"></div>
+      <div class="pattern-picker" id="pattern-picker" role="group" aria-label="Danh sách mẫu ngữ pháp">
+        ${options.map((option) => `
+          <label class="pattern-option" data-search="${escapeHtml(`${option.pattern} ${option.meaning}`.toLocaleLowerCase())}">
+            <input type="checkbox" value="${escapeHtml(option.pattern)}" />
+            <span><strong>${escapeHtml(option.pattern)}</strong>${option.meaning ? `<small>${escapeHtml(option.meaning)}</small>` : ""}</span>
+          </label>
+        `).join("")}
+      </div>
+      <div class="note-actions">
+        <button class="secondary-button" id="compare-ai" type="button">🤖 AI so sánh</button>
+        <span class="study-edit-status" id="compare-status" aria-live="polite"></span>
+      </div>
+      <div id="comparison-view"></div>
+      <label>Ghi chú của tôi (không bắt buộc nếu đã có kết quả AI)
+        <textarea name="text" rows="4" maxlength="1000" placeholder="Ví dụ: ～とあって dùng khi … còn ～ということもあって thì …">${escapeHtml(noteDraft.text)}</textarea>
+      </label>
+      ${message ? `<p class="form-error" role="alert">${escapeHtml(message)}</p>` : ""}
+      <div class="note-actions">
+        <button class="primary-button" type="submit">Lưu ghi chú <span>＋</span></button>
+        ${noteDraft.id ? `<button class="secondary-button" id="cancel-note-edit" type="button">Hủy sửa</button>` : ""}
+      </div>
+    </form>
+    <section class="custom-word-list">
+      <div class="word-study-heading"><h2>${notes.length} ghi chú</h2></div>
+      ${notes.length ? `
+        <div class="word-study-list">
+          ${notes.map((note) => `
+            <div class="grammar-note-item">
+              <div class="grammar-note-main">
+                <div class="pattern-chips">
+                  ${note.patterns.map((pattern, index) => `<span class="pattern-chip is-static" title="${escapeHtml(note.meanings[index] ?? "")}">${escapeHtml(pattern)}</span>`).join("")}
+                </div>
+                ${note.text ? `<p class="grammar-note-text">${escapeHtml(note.text)}</p>` : ""}
+                ${note.comparison ? `<details class="comparison-details"><summary>🤖 Xem kết quả so sánh</summary>${comparisonHtml(note.comparison)}</details>` : ""}
+              </div>
+              <div class="note-item-actions">
+                <button class="edit-study-button" type="button" data-note-edit="${escapeHtml(note.id)}" aria-label="Sửa ghi chú">✎</button>
+                <button class="delete-word" type="button" data-note-delete="${escapeHtml(note.id)}" aria-label="Xóa ghi chú">✕</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      ` : `<p class="study-hint">Chưa có ghi chú nào. Chọn một hoặc nhiều mẫu câu ở trên để bắt đầu.</p>`}
+    </section>
+  `;
+
+  const form = document.querySelector<HTMLFormElement>("#note-form")!;
+  const textArea = form.querySelector<HTMLTextAreaElement>("textarea[name=text]")!;
+  const chips = form.querySelector<HTMLDivElement>("#pattern-chips")!;
+  const compareButton = form.querySelector<HTMLButtonElement>("#compare-ai")!;
+  const compareStatus = form.querySelector<HTMLSpanElement>("#compare-status")!;
+  const comparisonView = form.querySelector<HTMLDivElement>("#comparison-view")!;
+  const boxes = Array.from(form.querySelectorAll<HTMLInputElement>(".pattern-option input"));
+
+  const sync = (): void => {
+    boxes.forEach((box) => { box.checked = noteDraft.patterns.includes(box.value); });
+    chips.innerHTML = noteDraft.patterns.length
+      ? noteDraft.patterns.map((pattern) => `<button type="button" class="pattern-chip" data-chip="${escapeHtml(pattern)}" aria-label="Bỏ chọn ${escapeHtml(pattern)}">${escapeHtml(pattern)} ✕</button>`).join("")
+      : `<span class="note-hint">Chưa chọn mẫu nào.</span>`;
+    chips.querySelectorAll<HTMLButtonElement>("[data-chip]").forEach((button) => {
+      button.addEventListener("click", () => togglePattern(button.dataset.chip ?? ""));
+    });
+    compareButton.disabled = noteDraft.patterns.length < 2;
+    comparisonView.innerHTML = noteDraft.comparison ? comparisonHtml(noteDraft.comparison) : "";
+  };
+
+  // Đổi danh sách mẫu thì kết quả AI cũ không còn đúng nữa nên bỏ đi
+  const togglePattern = (pattern: string): void => {
+    if (!pattern) return;
+    noteDraft.patterns = noteDraft.patterns.includes(pattern)
+      ? noteDraft.patterns.filter((item) => item !== pattern)
+      : [...noteDraft.patterns, pattern];
+    noteDraft.comparison = undefined;
+    compareStatus.textContent = "";
+    sync();
+  };
+
+  boxes.forEach((box) => box.addEventListener("change", () => togglePattern(box.value)));
+  textArea.addEventListener("input", () => { noteDraft.text = textArea.value; });
+  form.querySelector<HTMLInputElement>("#pattern-search")!.addEventListener("input", (event) => {
+    const keyword = (event.currentTarget as HTMLInputElement).value.trim().toLocaleLowerCase();
+    form.querySelectorAll<HTMLLabelElement>(".pattern-option").forEach((option) => {
+      option.hidden = !!keyword && !(option.dataset.search ?? "").includes(keyword);
+    });
+  });
+
+  compareButton.addEventListener("click", async () => {
+    if (noteDraft.patterns.length < 2) return;
+    const requested = [...noteDraft.patterns];
+    compareButton.disabled = true;
+    compareStatus.textContent = "AI đang phân tích…";
+    compareStatus.className = "study-edit-status";
+    try {
+      const comparison = await requestGrammarComparison(lang, requested.map((pattern) => ({
+        pattern,
+        meaning: info.get(pattern)?.meaning ?? "",
+        example: info.get(pattern)?.example ?? "",
+      })));
+      // Người học có thể đã đổi lựa chọn trong lúc chờ AI
+      if (requested.join("\n") !== noteDraft.patterns.join("\n")) return;
+      noteDraft.comparison = comparison;
+      compareStatus.textContent = "Xong! Xem kết quả bên dưới rồi bấm “Lưu ghi chú”.";
+    } catch (error) {
+      compareStatus.textContent = error instanceof Error ? error.message : "Không phân tích được.";
+      compareStatus.className = "study-edit-status is-error";
+    } finally {
+      sync();
+    }
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    noteDraft.text = textArea.value;
+    const result = saveGrammarNote({
+      id: noteDraft.id,
+      lang,
+      patterns: noteDraft.patterns,
+      text: noteDraft.text,
+      comparison: noteDraft.comparison,
+    });
+    if (result.ok === false) {
+      renderGrammarNotes(result.error);
+      return;
+    }
+    noteDraft = { patterns: [], text: "" };
+    renderGrammarNotes();
+  });
+  document.querySelector<HTMLButtonElement>("#cancel-note-edit")?.addEventListener("click", () => {
+    noteDraft = { patterns: [], text: "" };
+    renderGrammarNotes();
+  });
+  document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", () => {
+    noteDraft = { patterns: [], text: "" };
+    renderLessons();
+  });
+
+  app.querySelectorAll<HTMLButtonElement>("[data-note-edit]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const note = notes.find((item) => item.id === button.dataset.noteEdit);
+      if (!note) return;
+      noteDraft = { id: note.id, patterns: [...note.patterns], text: note.text, comparison: note.comparison };
+      renderGrammarNotes();
+      window.scrollTo(0, 0);
+    });
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-note-delete]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const id = button.dataset.noteDelete ?? "";
+      deleteGrammarNote(id);
+      if (noteDraft.id === id) noteDraft = { patterns: [], text: "" };
+      renderGrammarNotes();
+    });
+  });
+
+  sync();
 }
 
 function startPractice(): void {
@@ -835,6 +1098,7 @@ function renderPractice(): void {
   if (!lesson || !questions.length) return renderLessons();
   const question = questions[questionIndex];
   const progress = Math.round((questionIndex / questions.length) * 100);
+  const userNote = question.notePattern ? getNoteHintsForPattern(lang, question.notePattern).join(" · ") : "";
   app.innerHTML = `
     <header class="page-header practice-header">
       <button class="back-button" id="exit-practice">← Thoát bài</button>
@@ -867,6 +1131,7 @@ function renderPractice(): void {
         <section class="answer-feedback ${lastAnswerCorrect ? "feedback-correct" : "feedback-wrong"}">
           <strong>${lastAnswerCorrect ? "Đúng rồi! ✨" : `Chưa đúng. Đáp án là: ${escapeHtml(question.answers.join(" / "))}`}</strong>
           <p>${escapeHtml(question.explanation)}</p>
+          ${userNote ? `<p class="feedback-note"><strong>📝 Ghi chú của bạn:</strong> ${escapeHtml(userNote)}</p>` : ""}
           <button class="primary-button" id="next-question">${questionIndex + 1 === questions.length ? "Xem kết quả" : "Câu tiếp theo"} <span>→</span></button>
         </section>
       ` : ""}

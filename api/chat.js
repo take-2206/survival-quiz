@@ -1,5 +1,4 @@
 import { GoogleGenAI } from "@google/genai";
-
 const BASE_PROMPT = `Bạn là gia sư trong app học từ vựng "Survival Quiz" (tiếng Anh TOEIC và tiếng Nhật N1) cho người Việt.
 - Trả lời bằng tiếng Việt, ngắn gọn, dễ hiểu; ví dụ bằng ngôn ngữ đang học kèm nghĩa.
 - Với tiếng Nhật, luôn ghi kèm cách đọc (hiragana).

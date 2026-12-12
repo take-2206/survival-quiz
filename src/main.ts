@@ -39,6 +39,7 @@ import {
   saveWordStudyEdits,
 } from "./supabase";
 import { askAI, initChat } from "./chat";
+import { robotSay } from "./robotSpeech";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -1509,6 +1510,11 @@ function answerQuestion(answer: string): void {
   selectedAnswer = answer;
   if (lastAnswerCorrect) correctCount++;
   answered = true;
+  if (lastAnswerCorrect) {
+    robotSay("Bạn giỏi quá! 🎉", 3500);
+  } else {
+    robotSay("Bạn cố lên nhé! Cần giải thích thì bảo mình.", 5000);
+  }
   renderPractice();
 }
 
@@ -1618,6 +1624,8 @@ async function boot(): Promise<void> {
   }
   initChat(getChatContext);
   renderLanguages();
+  // Robot chào khi vừa mở web
+  setTimeout(() => robotSay("Chào bạn, hôm nay học gì?", 5000), 600);
 }
 
 void boot();

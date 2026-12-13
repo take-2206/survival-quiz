@@ -1,7 +1,7 @@
-import { bjtLessons, bjtWeeks } from "./bjtData";
+import { bjtLessons, bjtSamples, bjtWeeks } from "./bjtData";
 
 type Progress = { scores: Record<number, number>; hard: string[]; wrong: string[] };
-const KEY = "survival-quiz:bjt-v1";
+const KEY = "survival-quiz:bjt-v2";
 
 function load(): Progress {
   try {
@@ -52,9 +52,11 @@ export function renderBjt(app: HTMLElement, onBack: () => void): void {
     page(home, `Ngày ${day}`, `
       <h2>Từ vựng</h2><p>Chạm vào thẻ để xem cách đọc và nghĩa.</p>
       ${data.words.map(([kanji, kana, vi, ja, exVi]) => `<div class="bjt-word">
-        <details><summary lang="ja">${kanji}</summary><p>${kana} · ${vi}<br><span lang="ja">${ja}</span><br>${exVi}</p></details>
+        <details><summary lang="ja">${kanji}</summary><p>${kana} · ${vi}${ja ? `<br><span lang="ja">${ja}</span><br>${exVi}` : ""}</p></details>
         <button class="back-button" data-hard="${kanji}" aria-pressed="${p.hard.includes(kanji)}">${p.hard.includes(kanji) ? "★" : "☆"} Cần ôn</button></div>`).join("")}
       <h2>Kính ngữ & ngữ pháp</h2><ul>${data.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
+      <h2>Luyện viết</h2><ol>${data.writing.map((w) => `<li>${w}</li>`).join("")}</ol>
+      <details><summary>Gợi ý đáp án</summary><ul lang="ja">${bjtSamples.map((a) => `<li>${a}</li>`).join("")}</ul></details>
       <button class="primary-button" id="bjt-quiz">Làm bài tập</button>`);
     on("[data-hard]", (el) => {
       const next = load();
@@ -86,7 +88,7 @@ export function renderBjt(app: HTMLElement, onBack: () => void): void {
     if (!q) return quiz(ids.filter((_, n) => n !== index), index, correct, day);
     page(home, `Câu ${index + 1}/${ids.length}`, `
       ${q.passage ? `<p class="bjt-passage" lang="ja">${q.passage}</p>` : ""}<p lang="ja"><strong>${q.prompt}</strong></p>
-      ${q.choices.map((c, n) => `<button class="bjt-row" data-choice="${n}" lang="ja">${c}</button>`).join("")}
+      ${q.choices.map((c, n) => [c, n] as const).sort(() => Math.random() - 0.5).map(([c, n]) => `<button class="bjt-row" data-choice="${n}" lang="ja">${c}</button>`).join("")}
       <div id="bjt-feedback" aria-live="polite"></div>`);
     on("[data-choice]", (el) => {
       const ok = Number(el.dataset.choice) === q.answer;

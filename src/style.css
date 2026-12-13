@@ -2048,3 +2048,12 @@
     transition: none;
   }
 }
+
+@layer components {
+  .bjt { display: grid; gap: 12px; padding-bottom: 96px; }
+  .bjt summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+  .bjt-row { display: flex; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 8px; padding: 14px; text-align: left; background: var(--color-paper); border: 1px solid var(--color-line); border-radius: 14px; }
+  .bjt-row:disabled { opacity: 0.55; }
+  .bjt-word { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 8px 14px; background: var(--color-paper); border: 1px solid var(--color-line); border-radius: 14px; }
+  .bjt-passage { white-space: pre-line; padding: 14px; background: var(--color-blush-soft); border-radius: 14px; }
+}

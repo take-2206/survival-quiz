@@ -1,4 +1,5 @@
 import "./style.css";
+import { renderBjt } from "./bjt";
 import {
   addCustomWord,
   buildCustomLesson,
@@ -290,6 +291,10 @@ function renderLanguages(): void {
           <span><strong>Tiếng Nhật</strong><small>Từ vựng và ngữ pháp N1</small></span>
           <span class="card-arrow">→</span>
         </button>
+        <button class="language-card" id="bjt-course">
+          <span><strong>Tiếng Nhật thương mại</strong><small>Lộ trình BJT J2 · 8 tuần</small></span>
+          <span class="card-arrow">→</span>
+        </button>
       </div>
     </section>
   `;
@@ -310,6 +315,9 @@ function renderLanguages(): void {
         ?.replaceChildren(collapsed ? "Mở rộng" : "Thu gọn");
       setStatsCollapsed(collapsed);
     });
+  document
+    .querySelector<HTMLButtonElement>("#bjt-course")!
+    .addEventListener("click", () => renderBjt(app, renderLanguages));
   document
     .querySelector<HTMLButtonElement>("#lang-en")!
     .addEventListener("click", () => {

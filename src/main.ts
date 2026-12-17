@@ -1438,8 +1438,10 @@ function renderPractice(): void {
           .join("")}
       </div>`
       }
-      <button class="ask-ai-button" id="ask-ai" type="button">${answered ? "Hỏi AI giải thích thêm" : "💡 Gợi ý từ AI"}</button>
-      <button class="primary-button" id="next-question">${questionIndex + 1 === questions.length ? "Xem kết quả" : "Câu tiếp theo"} <span>→</span></button>
+      <div class="practice-actions">
+        <button class="ask-ai-button" id="ask-ai" type="button">${answered ? "Hỏi AI giải thích thêm" : "💡 Gợi ý từ AI"}</button>
+        <button class="primary-button" id="next-question">${questionIndex + 1 === questions.length ? "Xem kết quả" : "Câu tiếp theo"} <span>→</span></button>
+      </div>
 
       ${
         answered

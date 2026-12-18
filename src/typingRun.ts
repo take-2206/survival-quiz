@@ -1,6 +1,11 @@
 import type { Lang } from "./quiz";
 
-type RunPair = { term: string; reading?: string; meaning: string; answers?: string[] };
+type RunPair = {
+  term: string;
+  reading?: string;
+  meaning: string;
+  answers?: string[];
+};
 
 export type TypingRunOptions = {
   app: HTMLElement;
@@ -92,7 +97,14 @@ function scatterPositions(count: number): { x: number; y: number }[] {
     for (let attempt = 0; attempt < 60; attempt++) {
       const cand = { x: 8 + Math.random() * 84, y: 6 + Math.random() * 88 };
       const gap = points.length
-        ? Math.min(...points.map((p) => Math.max(Math.abs(p.x - cand.x) / minDx, Math.abs(p.y - cand.y) / minDy)))
+        ? Math.min(
+            ...points.map((p) =>
+              Math.max(
+                Math.abs(p.x - cand.x) / minDx,
+                Math.abs(p.y - cand.y) / minDy,
+              ),
+            ),
+          )
         : 99;
       if (gap >= 1) {
         best = cand;
@@ -110,7 +122,9 @@ function scatterPositions(count: number): { x: number; y: number }[] {
 
 function normalizeInput(value: string, lang: Lang): string {
   const normalized = value.normalize("NFKC").trim().toLocaleLowerCase();
-  return lang === "ja" ? normalized.replace(/\s+/g, "") : normalized.replace(/\s+/g, " ");
+  return lang === "ja"
+    ? normalized.replace(/\s+/g, "")
+    : normalized.replace(/\s+/g, " ");
 }
 
 function formatTime(seconds: number): string {
@@ -119,16 +133,49 @@ function formatTime(seconds: number): string {
 
 function hpIcons(hp: number): string {
   return [1, 2, 3]
-    .map((n) => `<span class="${hp >= n ? "heart-full" : "heart-empty"}">${hp >= n ? "❤" : "♡"}</span>`)
+    .map(
+      (n) =>
+        `<span class="${hp >= n ? "heart-full" : "heart-empty"}">${hp >= n ? "❤" : "♡"}</span>`,
+    )
     .join("");
+}
+
+// ưu tiên giọng nữ: tên giọng nữ phổ biến trên Windows / macOS / iOS / Android / Chrome
+const FEMALE_HINTS =
+  /(female|woman|kyoko|o-ren|nanami|ayumi|haruka|mizuki|sayaka|samantha|zira|aria|jenny|karen|moira|tessa|victoria|fiona|susan|hazel|libby|sonia|emma|google (us|uk) english|google 日本語)/i;
+const MALE_HINTS =
+  /(male(?!.*female)|man\b|otoya|ichiro|hattori|keita|takumi|daniel|alex|fred|david|mark|george|james|guy|ryan|google uk english male)/i;
+
+function pickFemaleVoice(lang: Lang): SpeechSynthesisVoice | undefined {
+  const prefix = lang === "ja" ? "ja" : "en";
+  const voices = window.speechSynthesis
+    .getVoices()
+    .filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(prefix));
+  return (
+    voices.find((v) => FEMALE_HINTS.test(v.name) && !MALE_HINTS.test(v.name)) ??
+    voices.find((v) => !MALE_HINTS.test(v.name))
+  );
 }
 
 function speak(text: string, lang: Lang): void {
   if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = lang === "ja" ? "ja-JP" : "en-US";
-  window.speechSynthesis.speak(utter);
+  const synth = window.speechSynthesis;
+  const run = () => {
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = lang === "ja" ? "ja-JP" : "en-US";
+    const voice = pickFemaleVoice(lang);
+    if (voice) utter.voice = voice;
+    utter.pitch = 1.15; // cao hơn một chút để nghe giống giọng nữ
+    utter.rate = 0.95;
+    synth.speak(utter);
+  };
+  // danh sách giọng có thể chưa nạp xong ở lần bấm đầu tiên
+  if (synth.getVoices().length === 0) {
+    synth.addEventListener("voiceschanged", run, { once: true });
+    return;
+  }
+  run();
 }
 
 function isCorrectWord(lang: Lang, answer: string, pair: RunPair): boolean {
@@ -157,22 +204,32 @@ export function renderTypingRunSetup(opts: TypingRunOptions): void {
       <h1>Hộp mù từ vựng</h1>
       <p>${esc(opts.subtitle)} Click từng hộp quà để xem nghĩa tiếng Việt, gõ đúng từ để hộp biến mất và nhận một ngôi sao. Gõ sai sẽ mất tim.</p>
     </section>
-    ${playable ? `
+    ${
+      playable
+        ? `
       <section class="typing-run-setup">
         <h2>Chọn số hộp cần thu</h2>
         <div class="typing-run-count-list">
           ${counts.map((count) => `<button class="typing-run-count" data-count="${count}"><strong>${count}</strong><small>hộp</small></button>`).join("")}
         </div>
       </section>
-    ` : `
+    `
+        : `
       <p class="study-hint">Cần ít nhất 4 từ để chơi. Hãy hoàn thành thêm bài từ vựng.</p>
-    `}
+    `
+    }
   `;
 
-  opts.app.querySelector<HTMLButtonElement>("#typing-run-back")!.addEventListener("click", opts.onExit);
-  opts.app.querySelectorAll<HTMLButtonElement>("[data-count]").forEach((button) => {
-    button.addEventListener("click", () => startTypingRun(opts, Number(button.dataset.count)));
-  });
+  opts.app
+    .querySelector<HTMLButtonElement>("#typing-run-back")!
+    .addEventListener("click", opts.onExit);
+  opts.app
+    .querySelectorAll<HTMLButtonElement>("[data-count]")
+    .forEach((button) => {
+      button.addEventListener("click", () =>
+        startTypingRun(opts, Number(button.dataset.count)),
+      );
+    });
 }
 
 function startTypingRun(opts: TypingRunOptions, count: number): void {
@@ -198,7 +255,12 @@ function startTypingRun(opts: TypingRunOptions, count: number): void {
 }
 
 // ---------- màn chơi ----------
-function renderRound(opts: TypingRunOptions, state: RoundState, notice: string, hurt = false): void {
+function renderRound(
+  opts: TypingRunOptions,
+  state: RoundState,
+  notice: string,
+  hurt = false,
+): void {
   stopTimer();
 
   const total = state.boxes.length;
@@ -209,10 +271,12 @@ function renderRound(opts: TypingRunOptions, state: RoundState, notice: string, 
   const boxesHtml = state.boxes
     .map((box, i) => {
       if (box.collected) return ""; // trả lời đúng thì hộp biến mất
-      const cls = ["bb-box", state.active === i ? "is-active" : ""].filter(Boolean).join(" ");
+      const cls = ["bb-box", state.active === i ? "is-active" : ""]
+        .filter(Boolean)
+        .join(" ");
       const disabled = state.finished ? "disabled" : "";
       return `
-        <button type="button" class="${cls}" data-box="${i}" style="left:${box.x}%;top:${box.y}%" ${disabled} aria-label="Hộp quà ${i + 1}">
+        <button type="button" class="${cls}" data-box="${i}" style="left:${box.x}%;top:${box.y}%;--i:${i}" ${disabled} aria-label="Hộp quà ${i + 1}">
           <span class="bb-box-lid"></span>
           <span class="bb-box-body"></span>
         </button>`;
@@ -220,10 +284,18 @@ function renderRound(opts: TypingRunOptions, state: RoundState, notice: string, 
     .join("");
 
   const trayHtml = state.boxes
-    .map((box) => `<span class="bb-slot${box.collected ? " is-filled" : ""}">${box.collected ? "⭐" : ""}</span>`)
+    .map(
+      (box) =>
+        `<span class="bb-slot${box.collected ? " is-filled" : ""}">${box.collected ? "⭐" : ""}</span>`,
+    )
     .join("");
 
-  const stageClass = ["typing-run-stage", "bb-stage", hurt ? "is-hurt" : "", state.gameOver ? "is-dead" : ""]
+  const stageClass = [
+    "typing-run-stage",
+    "bb-stage",
+    hurt ? "is-hurt" : "",
+    state.gameOver ? "is-dead" : "",
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -238,9 +310,9 @@ function renderRound(opts: TypingRunOptions, state: RoundState, notice: string, 
           </div>
           <h1 class="bb-meaning">${esc(activeBox.pair.meaning)}</h1>
           <p class="typing-run-hint">Gõ từ ${opts.lang === "ja" ? "tiếng Nhật" : "tiếng Anh"}${activeBox.pair.reading ? " (chấp nhận kana)" : ""}</p>
-          <p class="typing-run-notice" id="bb-notice">${esc(notice || "Gõ đúng để thu nhân vật.")}</p>
+          <p class="typing-run-notice${hurt ? " is-wrong" : ""}" id="bb-notice">${esc(notice || "Gõ đúng để thu nhân vật.")}</p>
           <div class="typing-run-dock">
-                        <input id="bb-input" class="typing-run-input" placeholder="Nhập đáp án..." autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" />
+            <input id="bb-input" class="typing-run-input" placeholder="Nhập đáp án..." autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" />
             <button class="typing-run-ok" type="submit">OK</button>
           </div>
           <button type="button" class="typing-run-hint-btn" id="bb-hint">ヒント</button>
@@ -255,19 +327,17 @@ function renderRound(opts: TypingRunOptions, state: RoundState, notice: string, 
           <b>HP</b><span class="typing-run-hearts">${hpIcons(state.hp)}</span>
         </div>
         <div class="typing-run-stat">
-                    <span><small>SCORE</small><strong>${state.score}</strong></span>
+          <span><small>SCORE</small><strong>${state.score}</strong></span>
         </div>
         <div class="typing-run-level"><span>Đã thu ${got} / ${total}</span></div>
         <div class="typing-run-stat">
-                    <span><small>TIME</small><strong id="typing-run-time">${formatTime(elapsed)}</strong></span>
+          <span><small>TIME</small><strong id="typing-run-time">${formatTime(elapsed)}</strong></span>
         </div>
         <button class="typing-run-pause" id="typing-run-exit" aria-label="Thoát trò chơi">Ⅱ</button>
       </header>
 
       <p class="bb-prompt">${
-        state.finished
-          ? ""
-          : "Tìm và click các hộp quà rải khắp sân."
+        state.finished ? "" : "Tìm và click các hộp quà rải khắp sân."
       }</p>
 
       <section class="bb-field">${boxesHtml}</section>
@@ -284,14 +354,19 @@ function renderRound(opts: TypingRunOptions, state: RoundState, notice: string, 
   const stageEl = opts.app.querySelector<HTMLElement>(".typing-run-stage")!;
   bindViewport(stageEl);
 
-  opts.app.querySelector<HTMLButtonElement>("#typing-run-exit")!.addEventListener("click", () => {
-    stopTimer();
-    opts.onExit();
-  });
+  opts.app
+    .querySelector<HTMLButtonElement>("#typing-run-exit")!
+    .addEventListener("click", () => {
+      stopTimer();
+      opts.onExit();
+    });
 
   // kết thúc: chờ một chút cho người chơi thấy hộp cuối rồi sang màn kết quả
   if (state.finished) {
-    outroTimer = window.setTimeout(() => renderResult(opts, state), state.gameOver ? 1200 : 1400);
+    outroTimer = window.setTimeout(
+      () => renderResult(opts, state),
+      state.gameOver ? 1200 : 1400,
+    );
     return;
   }
 
@@ -301,71 +376,84 @@ function renderRound(opts: TypingRunOptions, state: RoundState, notice: string, 
       stopTimer();
       return;
     }
-    el.textContent = formatTime(Math.floor((Date.now() - state.startedAt) / 1000));
+    el.textContent = formatTime(
+      Math.floor((Date.now() - state.startedAt) / 1000),
+    );
   }, 1000);
 
   // click hộp để mở
-  opts.app.querySelectorAll<HTMLButtonElement>("[data-box]").forEach((button) => {
-    button.addEventListener("click", () => {
-      state.active = Number(button.dataset.box);
-      renderRound(opts, state, "");
+  opts.app
+    .querySelectorAll<HTMLButtonElement>("[data-box]")
+    .forEach((button) => {
+      button.addEventListener("click", () => {
+        state.active = Number(button.dataset.box);
+        renderRound(opts, state, "");
+      });
     });
-  });
 
   if (!activeBox) return;
 
   const input = opts.app.querySelector<HTMLInputElement>("#bb-input");
   input?.focus();
 
-  opts.app.querySelector<HTMLButtonElement>("#bb-close")!.addEventListener("click", () => {
-    state.active = null;
-    renderRound(opts, state, "");
-  });
-
-  opts.app.querySelector<HTMLButtonElement>("#bb-speak")!.addEventListener("click", () => {
-    speak(activeBox.pair.term, opts.lang);
-    input?.focus();
-  });
-
-  opts.app.querySelector<HTMLButtonElement>("#bb-hint")!.addEventListener("click", () => {
-    const chars = [...activeBox.pair.term];
-    const box = opts.app.querySelector<HTMLElement>("#bb-notice");
-    if (box) box.textContent = `Gợi ý: bắt đầu bằng "${chars[0]}" · ${chars.length} ký tự`;
-    input?.focus();
-  });
-
-  opts.app.querySelector<HTMLFormElement>("#bb-form")!.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const value = input?.value ?? "";
-    if (!value.trim()) return;
-
-    if (isCorrectWord(opts.lang, value, activeBox.pair)) {
-      activeBox.collected = true;
-      state.streak++;
-      state.score += 100 + (state.streak - 1) * 20;
+  opts.app
+    .querySelector<HTMLButtonElement>("#bb-close")!
+    .addEventListener("click", () => {
       state.active = null;
-      if (state.boxes.every((b) => b.collected)) state.finished = true;
       renderRound(opts, state, "");
-      return;
-    }
+    });
 
-    // sai: mất tim, hộp vẫn đóng, người chơi thử lại hoặc đóng hộp để chọn hộp khác
-    state.mistakes++;
-    state.hp = Math.max(0, state.hp - 1);
-    state.streak = 0;
-    state.score = Math.max(0, state.score - 40);
-    if (state.hp <= 0) {
-      state.finished = true;
-      state.gameOver = true;
-      state.active = null;
-    }
-    renderRound(
-      opts,
-      state,
-      `Sai rồi. Đáp án: ${activeBox.pair.term}${activeBox.pair.reading ? ` (${activeBox.pair.reading})` : ""}`,
-      true,
-    );
-  });
+  opts.app
+    .querySelector<HTMLButtonElement>("#bb-speak")!
+    .addEventListener("click", () => {
+      speak(activeBox.pair.term, opts.lang);
+      input?.focus();
+    });
+
+  opts.app
+    .querySelector<HTMLButtonElement>("#bb-hint")!
+    .addEventListener("click", () => {
+      const chars = [...activeBox.pair.term];
+      const box = opts.app.querySelector<HTMLElement>("#bb-notice");
+      if (box)
+        box.textContent = `Gợi ý: bắt đầu bằng "${chars[0]}" · ${chars.length} ký tự`;
+      input?.focus();
+    });
+
+  opts.app
+    .querySelector<HTMLFormElement>("#bb-form")!
+    .addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = input?.value ?? "";
+      if (!value.trim()) return;
+
+      if (isCorrectWord(opts.lang, value, activeBox.pair)) {
+        activeBox.collected = true;
+        state.streak++;
+        state.score += 100 + (state.streak - 1) * 20;
+        state.active = null;
+        if (state.boxes.every((b) => b.collected)) state.finished = true;
+        renderRound(opts, state, "");
+        return;
+      }
+
+      // sai: mất tim, hộp vẫn đóng, người chơi thử lại hoặc đóng hộp để chọn hộp khác
+      state.mistakes++;
+      state.hp = Math.max(0, state.hp - 1);
+      state.streak = 0;
+      state.score = Math.max(0, state.score - 40);
+      if (state.hp <= 0) {
+        state.finished = true;
+        state.gameOver = true;
+        state.active = null;
+      }
+      renderRound(
+        opts,
+        state,
+        `Sai rồi. Đáp án: ${activeBox.pair.term}${activeBox.pair.reading ? ` (${activeBox.pair.reading})` : ""}`,
+        true,
+      );
+    });
 }
 
 // ---------- màn kết quả ----------
@@ -396,8 +484,12 @@ function renderResult(opts: TypingRunOptions, state: RoundState): void {
     </section>
   `;
 
-  opts.app.querySelector<HTMLButtonElement>("#typing-run-leave")!.addEventListener("click", opts.onExit);
-  opts.app.querySelector<HTMLButtonElement>("#typing-run-again")!.addEventListener("click", () => {
-    startTypingRun(opts, total);
-  });
+  opts.app
+    .querySelector<HTMLButtonElement>("#typing-run-leave")!
+    .addEventListener("click", opts.onExit);
+  opts.app
+    .querySelector<HTMLButtonElement>("#typing-run-again")!
+    .addEventListener("click", () => {
+      startTypingRun(opts, total);
+    });
 }

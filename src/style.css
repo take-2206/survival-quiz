@@ -1419,139 +1419,130 @@
   }
 }
 
-/* ===== Trò chơi hộp quà (CSS thuần) ===== */
+/* ===== Trò chơi hộp quà — giao diện pixel (CSS thuần) ===== */
 @layer components {
-  /* Thêm vào cuối file CSS hiện tại. Giữ nguyên các class .typing-run-hud, .typing-run-dock... đã có. */
-
   .bb-stage {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    --bb-ink: #16352a;
+    --bb-ink-soft: #3d6b57;
+    --bb-paper: #fff9e6;
+    --bb-mint: #e3f4e8;
+    --bb-gold: #ffd166;
+    --bb-red: #e8505b;
+    --bb-red-dark: #a92f3b;
+    --bb-green: #3fae78;
+    --bb-green-dark: #1d6b46;
+    background: #f4faf6;
+    color: var(--bb-ink);
+  }
+  .bb-stage.is-hurt {
+    animation: bb-hurt 420ms ease-out;
+  }
+  .bb-stage.is-dead .bb-field {
+    filter: grayscale(0.85) brightness(0.9);
+    transition: filter 400ms ease;
   }
 
+  /* ---------- HUD: mọi khối đều là "bảng gỗ" kem viền xanh đậm ---------- */
+  .bb-stage .typing-run-pill,
+  .bb-stage .typing-run-stat,
+  .bb-stage .typing-run-level span,
+  .bb-stage .typing-run-pause {
+    border: 3px solid var(--bb-ink);
+    border-radius: 8px;
+    background: var(--bb-paper);
+    box-shadow: 0 3px 0 var(--bb-ink);
+    color: var(--bb-ink);
+  }
+  .bb-stage .typing-run-hp {
+    padding: 4px 10px;
+  }
+  .bb-stage .typing-run-hp b {
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+  }
+  .bb-stage .typing-run-stat {
+    padding: 3px 12px 3px 10px;
+  }
+  .bb-stage .typing-run-stat small {
+    color: var(--bb-ink-soft);
+    opacity: 1;
+  }
+  .bb-stage .typing-run-stat strong {
+    color: var(--bb-ink);
+  }
+  .bb-stage .typing-run-level span {
+    display: inline-block;
+    padding: 5px 14px;
+    font-size: 0.95rem;
+  }
+  .bb-stage .typing-run-pause {
+    width: 42px;
+    height: 42px;
+    color: var(--bb-ink);
+    transition: transform 120ms ease;
+  }
+  .bb-stage .typing-run-pause:active {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--bb-ink);
+  }
+
+  /* ---------- dòng hướng dẫn + khay bộ sưu tập ---------- */
   .bb-prompt {
     margin: 0;
-    padding: 0 16px;
+    padding: 6px 14px;
+    border: 3px solid var(--bb-ink);
+    border-radius: 8px;
+    background: var(--bb-paper);
+    box-shadow: 0 3px 0 var(--bb-ink);
+    color: var(--bb-ink);
+    font-size: 0.9rem;
+    font-weight: 700;
     text-align: center;
-    font-size: 0.95rem;
-    opacity: 0.8;
-    min-height: 1.3em;
   }
-
-  /* ---------- lưới hộp ---------- */
-  .bb-grid {
-    flex: 1;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-    gap: 14px;
-    padding: 8px 16px;
-    align-content: center;
-    overflow-y: auto;
+  .bb-prompt:empty {
+    display: none;
   }
-
-  .bb-box {
-    position: relative;
-    aspect-ratio: 1;
-    border: 0;
-    padding: 0;
-    background: none;
-    cursor: pointer;
-    perspective: 400px;
-    transition: transform 0.15s ease;
-  }
-  .bb-box:not(:disabled):hover {
-    transform: translateY(-4px) rotate(-2deg);
-  }
-  .bb-box:focus-visible {
-    outline: 3px solid #ffb703;
-    outline-offset: 4px;
-    border-radius: 14px;
-  }
-
-  .bb-box-body {
-    position: absolute;
-    inset: 22% 0 0 0;
-    display: grid;
-    place-items: center;
-    border-radius: 12px;
-    font-size: 2.2rem;
-    font-weight: 800;
-    color: #fff;
-    background: linear-gradient(160deg, #7b5cff, #4a2fd1);
-    box-shadow: 0 6px 0 #2e1b9a;
-  }
-  .bb-box-lid {
-    position: absolute;
-    left: -4%;
-    right: -4%;
-    top: 8%;
-    height: 22%;
-    border-radius: 10px;
-    background: #ff5d8f;
-    box-shadow: 0 3px 0 #c93a69;
-    transform-origin: 0% 100%;
-    transition: transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1);
-    z-index: 1;
-  }
-  .bb-box-lid::after {
-    content: "";
+  .bb-stage.typing-run-stage .bb-prompt {
     position: absolute;
     left: 50%;
-    top: 0;
-    bottom: -400%;
-    width: 14%;
+    top: 68px;
     transform: translateX(-50%);
-    background: #ffd166;
+    width: max-content;
+    max-width: calc(100% - 32px);
+    z-index: 2;
   }
-
-  .bb-box.is-active .bb-box-body {
-    box-shadow:
-      0 6px 0 #2e1b9a,
-      0 0 0 4px #ffd166;
+  .bb-stage.typing-run-stage .bb-field {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 118px;
+    bottom: 84px;
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+    z-index: 1;
   }
-
-  /* hộp đã mở: nắp bật lên, nhân vật hiện ra */
-  .bb-box.is-open {
-    cursor: default;
+  .bb-stage.typing-run-stage .bb-tray {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
   }
-  .bb-box.is-open .bb-box-body {
-    background: linear-gradient(160deg, #fff6d6, #ffe08a);
-    box-shadow: 0 6px 0 #d9a93a;
-    font-size: 2.6rem;
-  }
-  .bb-box.is-open .bb-box-lid {
-    transform: rotate(-70deg) translateY(-30%);
-    opacity: 0.55;
-  }
-  .bb-box.is-just-opened .bb-box-body {
-    animation: bb-pop 0.6s ease;
-  }
-
-  @keyframes bb-pop {
-    0% {
-      transform: scale(0.7);
-    }
-    60% {
-      transform: scale(1.18);
-    }
-    100% {
-      transform: scale(1);
-    }
-  }
-
-  /* ---------- bộ sưu tập ---------- */
   .bb-tray {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 16px;
-    background: rgba(255, 255, 255, 0.55);
-    border-top: 2px dashed rgba(0, 0, 0, 0.15);
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    border-top: 4px solid var(--bb-ink);
+    background: var(--bb-paper);
+    box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.7);
   }
   .bb-tray-label {
-    font-weight: 700;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
+    font-weight: 800;
     white-space: nowrap;
+    color: var(--bb-ink-soft);
   }
   .bb-tray-slots,
   .bb-result-collection {
@@ -1561,25 +1552,117 @@
   }
   .bb-result-collection {
     justify-content: center;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
-
   .bb-slot {
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
     display: grid;
     place-items: center;
-    border-radius: 50%;
-    border: 2px dashed rgba(0, 0, 0, 0.25);
-    font-size: 1.2rem;
+    border: 2px dashed rgba(22, 53, 42, 0.35);
+    border-radius: 6px;
+    background: rgba(22, 53, 42, 0.06);
+    font-size: 1rem;
+    line-height: 1;
   }
   .bb-slot.is-filled {
-    border-style: solid;
-    border-color: #ffb703;
-    background: #fff3c4;
+    border: 2px solid #c9972b;
+    background: #fff0b8;
+    box-shadow: 0 2px 0 #c9972b;
+    animation: bb-star-in 360ms cubic-bezier(0.3, 1.5, 0.5, 1);
   }
 
-  /* ---------- hộp thoại nhập từ ---------- */
+  /* ---------- hộp quà: thân đỏ, dây ruy băng vàng, nơ trên nắp ---------- */
+  .bb-field .bb-box {
+    position: absolute;
+    width: 58px;
+    height: 58px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    transform: translate(-50%, -50%);
+    animation: bb-float 2.4s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -0.45s);
+    transition: transform 140ms ease;
+  }
+  .bb-field .bb-box::after {
+    content: "";
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: -9px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(22, 53, 42, 0.28);
+  }
+  .bb-field .bb-box:not(:disabled):hover {
+    transform: translate(-50%, calc(-50% - 3px)) scale(1.08);
+  }
+  .bb-field .bb-box:focus-visible {
+    outline: 3px solid var(--bb-gold);
+    outline-offset: 4px;
+    border-radius: 8px;
+  }
+  .bb-field .bb-box-body {
+    position: absolute;
+    inset: 30% 6% 0 6%;
+    border: 3px solid var(--bb-red-dark);
+    border-radius: 4px;
+    background:
+      linear-gradient(
+        90deg,
+        transparent 40%,
+        var(--bb-gold) 40% 60%,
+        transparent 60%
+      ),
+      linear-gradient(180deg, #f2727b, var(--bb-red));
+    box-shadow:
+      0 4px 0 var(--bb-red-dark),
+      inset 0 3px 0 rgba(255, 255, 255, 0.28);
+    font-size: 0;
+  }
+  .bb-field .bb-box-lid {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 12%;
+    height: 26%;
+    border: 3px solid var(--bb-red-dark);
+    border-radius: 4px;
+    background:
+      linear-gradient(
+        90deg,
+        transparent 40%,
+        var(--bb-gold) 40% 60%,
+        transparent 60%
+      ),
+      linear-gradient(180deg, #ff8b92, #ee5d68);
+    box-shadow: 0 3px 0 var(--bb-red-dark);
+    z-index: 1;
+  }
+  .bb-field .bb-box-lid::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -11px;
+    width: 16px;
+    height: 10px;
+    transform: translateX(-50%);
+    border: 2px solid #c9972b;
+    border-radius: 8px 8px 2px 2px;
+    background: var(--bb-gold);
+  }
+  .bb-field .bb-box.is-active {
+    z-index: 2;
+    animation: bb-pulse 900ms ease-in-out infinite;
+  }
+  .bb-field .bb-box.is-active .bb-box-body,
+  .bb-field .bb-box.is-active .bb-box-lid {
+    filter: brightness(1.12);
+  }
+
+  /* ---------- hộp thoại nhập từ (kiểu khung thoại RPG) ---------- */
   .bb-modal {
     position: absolute;
     inset: 0;
@@ -1587,52 +1670,211 @@
     display: grid;
     place-items: center;
     padding: 16px;
-    background: rgba(20, 12, 50, 0.55);
+    background: rgba(10, 32, 24, 0.62);
   }
   .bb-card {
     width: min(420px, 100%);
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 18px;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-    animation: bb-pop 0.35s ease;
+    gap: 10px;
+    padding: 16px;
+    border: 4px solid var(--bb-ink);
+    border-radius: 10px;
+    background: var(--bb-paper);
+    box-shadow:
+      inset 0 0 0 3px #fff,
+      0 6px 0 var(--bb-ink),
+      0 16px 30px rgba(0, 0, 0, 0.35);
+    animation: bb-pop 320ms cubic-bezier(0.3, 1.4, 0.5, 1);
   }
   .bb-card-top {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .bb-card-char {
-    font-size: 2.4rem;
+    display: block;
+    position: relative;
+    width: 34px;
+    height: 30px;
     margin-right: auto;
+    border: 3px solid var(--bb-red-dark);
+    border-radius: 4px;
+    background:
+      linear-gradient(
+        90deg,
+        transparent 40%,
+        var(--bb-gold) 40% 60%,
+        transparent 60%
+      ),
+      linear-gradient(180deg, #f2727b, var(--bb-red));
   }
+  .bb-card-char::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    right: -4px;
+    top: -9px;
+    height: 9px;
+    border: 3px solid var(--bb-red-dark);
+    border-radius: 4px;
+    background:
+      linear-gradient(
+        90deg,
+        transparent 40%,
+        var(--bb-gold) 40% 60%,
+        transparent 60%
+      ),
+      linear-gradient(180deg, #ff8b92, #ee5d68);
+  }
+  .bb-card .typing-run-speak,
   .bb-close {
-    border: 0;
+    display: grid;
+    place-items: center;
     width: 36px;
     height: 36px;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, 0.08);
+    padding: 0;
+    border: 3px solid var(--bb-ink);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 3px 0 var(--bb-ink);
+    color: var(--bb-ink);
+    font-size: 1.05rem;
+    line-height: 1;
     cursor: pointer;
   }
+  .bb-card .typing-run-speak:active,
+  .bb-close:active {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--bb-ink);
+  }
   .bb-meaning {
-    margin: 4px 0 0;
-    font-size: 1.6rem;
+    margin: 2px 0 0;
+    padding: 14px 12px;
+    border: 3px solid var(--bb-ink);
+    border-radius: 8px;
+    background: var(--bb-mint);
+    color: var(--bb-ink);
+    font-size: clamp(1.4rem, 6vw, 1.9rem);
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .bb-card .typing-run-hint {
+    margin: 0;
+    color: var(--bb-ink-soft);
+    font-size: 0.85rem;
+    font-weight: 700;
     text-align: center;
   }
-  .bb-card .typing-run-hint,
   .bb-card .typing-run-notice {
-    text-align: center;
+    display: block;
+    flex: none;
     margin: 0;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--bb-ink-soft);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+  }
+  .bb-card .typing-run-notice.is-wrong {
+    border: 2px solid #d9535f;
+    background: #ffe6e8;
+    color: #a3222f;
+    font-weight: 800;
+  }
+  .bb-card .typing-run-dock {
+    gap: 8px;
+    padding: 5px 5px 5px 12px;
+    border: 3px solid var(--bb-ink);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 3px 0 var(--bb-ink);
+  }
+  .bb-card .typing-run-dock:focus-within {
+    border-color: var(--bb-green-dark);
+    box-shadow:
+      0 3px 0 var(--bb-green-dark),
+      0 0 0 3px rgba(63, 174, 120, 0.35);
+  }
+  .bb-card .typing-run-input {
+    color: var(--bb-ink);
+    caret-color: var(--bb-green);
+    font-size: max(16px, 1.2rem);
+  }
+  .bb-card .typing-run-ok {
+    min-width: 64px;
+    min-height: 42px;
+    border: 3px solid var(--bb-green-dark);
+    border-radius: 6px;
+    background: linear-gradient(180deg, #5fd097, var(--bb-green));
+    box-shadow: 0 3px 0 var(--bb-green-dark);
+    font-size: 1.05rem;
+  }
+  .bb-card .typing-run-ok:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--bb-green-dark);
   }
   .bb-card .typing-run-hint-btn {
     align-self: center;
+    min-height: 34px;
+    padding: 4px 14px;
+    border: 2px solid #c9972b;
+    border-radius: 6px;
+    background: #fff0b8;
+    color: #7a5a10;
+    font-size: 0.85rem;
+  }
+  .bb-stage.is-hurt .bb-card {
+    animation: bb-shake 360ms ease;
+  }
+  .bb-stage.is-hurt .bb-card .typing-run-dock {
+    border-color: #d9535f;
   }
 
-  .bb-stage.is-hurt .bb-card {
-    animation: bb-shake 0.35s ease;
+  /* ---------- chuyển động ---------- */
+  @keyframes bb-float {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    50% {
+      translate: 0 -5px;
+    }
+  }
+  @keyframes bb-pulse {
+    0%,
+    100% {
+      scale: 1;
+      filter: drop-shadow(0 0 0 rgba(255, 209, 102, 0));
+    }
+    50% {
+      scale: 1.1;
+      filter: drop-shadow(0 0 8px rgba(255, 209, 102, 0.95));
+    }
+  }
+  @keyframes bb-pop {
+    0% {
+      transform: scale(0.8);
+      opacity: 0;
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @keyframes bb-star-in {
+    0% {
+      transform: scale(0.3) rotate(-30deg);
+    }
+    70% {
+      transform: scale(1.25) rotate(8deg);
+    }
+    100% {
+      transform: scale(1) rotate(0);
+    }
   }
   @keyframes bb-shake {
     0%,
@@ -1646,152 +1888,39 @@
       transform: translateX(8px);
     }
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    .bb-box,
-    .bb-box-lid,
-    .bb-card,
-    .bb-box.is-just-opened .bb-box-body {
-      animation: none;
-      transition: none;
+  @keyframes bb-hurt {
+    0% {
+      box-shadow: inset 0 0 90px 20px rgba(232, 80, 91, 0.65);
+    }
+    100% {
+      box-shadow: inset 0 0 90px 20px rgba(232, 80, 91, 0);
     }
   }
 
-  /* ---------- nền pixel ----------
-   Đặt ảnh vào public/typing-run/bb-bg.jpg */
-  .bb-stage {
-    background-color: #74c4a2;
-    background-image: url("/typing-run/bb-bg.jpg"); /* nếu app chạy dưới sub-path, đổi thành đường dẫn tương ứng */
-    background-size: cover;
-    background-position: center top;
-    background-repeat: no-repeat;
-    image-rendering: pixelated;
+  @media (min-width: 700px) {
+    .bb-field .bb-box {
+      width: 68px;
+      height: 68px;
+    }
+    .bb-slot {
+      width: 34px;
+      height: 34px;
+      font-size: 1.15rem;
+    }
+    .bb-card {
+      padding: 20px;
+    }
   }
 
-  /* chữ trên nền xanh cần nền riêng để dễ đọc */
-  .bb-prompt {
-    align-self: center;
-    max-width: calc(100% - 32px);
-    padding: 6px 12px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.78);
-    color: #1d3b2f;
-  }
-
-  .bb-tray {
-    background: rgba(255, 255, 255, 0.82);
-    border-top: 3px solid #5a8f78;
-  }
-
-  /* hộp mù có viền đậm kiểu pixel cho hợp với nền */
-  .bb-box-body {
-    border: 3px solid #1d1450;
-    border-radius: 6px;
-  }
-  .bb-box-lid {
-    border: 3px solid #7a1e3f;
-    border-radius: 4px;
-  }
-  .bb-box.is-open .bb-box-body {
-    border-color: #8a5a10;
-  }
-  .bb-card {
-    border: 4px solid #1d3b2f;
-    border-radius: 10px;
-  }
-
-  /* ---------- hộp quà nhỏ, rải khắp sân ---------- */
-  .bb-field {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-  }
-  .bb-field .bb-box {
-    position: absolute;
-    width: 52px;
-    height: 52px;
-    aspect-ratio: auto;
-    transform: translate(-50%, -50%);
-  }
-  .bb-field .bb-box:not(:disabled):hover {
-    transform: translate(-50%, calc(-50% - 4px)) rotate(-4deg);
-  }
-  .bb-field .bb-box-body {
-    font-size: 1.3rem;
-    border-width: 2px;
-    box-shadow: 0 4px 0 #2e1b9a;
-  }
-  .bb-field .bb-box.is-open .bb-box-body {
-    font-size: 1.6rem;
-    box-shadow: 0 4px 0 #d9a93a;
-  }
-  .bb-field .bb-box-lid {
-    border-width: 2px;
-  }
-  .bb-field .bb-box.is-active {
-    z-index: 2;
-  }
-
-  /* ---------- sửa lỗi không thấy hộp: không phụ thuộc layout cũ của .typing-run-stage ---------- */
-  .bb-stage.typing-run-stage .bb-field {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 110px; /* chừa chỗ cho HUD + dòng hướng dẫn */
-    bottom: 84px; /* chừa chỗ cho khay bộ sưu tập */
-    flex: none;
-    min-height: 0;
-    overflow: visible;
-    z-index: 1;
-  }
-  .bb-stage.typing-run-stage .bb-tray {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 2;
-  }
-  .bb-stage.typing-run-stage .bb-prompt {
-    position: absolute;
-    left: 50%;
-    top: 66px;
-    transform: translateX(-50%);
-    width: max-content;
-    z-index: 2;
-  }
-
-  /* ---------- nền cho SCORE và TIME để dễ đọc ---------- */
-  .bb-stage .typing-run-stat {
-    padding: 4px 12px 4px 8px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.88);
-    border: 2px solid #5a8f78;
-    box-shadow: 0 3px 0 rgba(29, 59, 47, 0.25);
-  }
-  .bb-stage .typing-run-stat small {
-    color: #3d6b57;
-    opacity: 1;
-  }
-  .bb-stage .typing-run-stat strong {
-    color: #1d3b2f;
-  }
-  .bb-stage .typing-run-level span {
-    padding: 4px 12px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.88);
-    color: #1d3b2f;
-  }
-
-  /* ---------- hộp chỉ là hộp quà trơn ---------- */
-  .bb-field .bb-box-body {
-    font-size: 0;
-  }
-  .bb-slot.is-filled {
-    font-size: 1.1rem;
-  }
-  .bb-card-char {
-    display: none;
+  @media (prefers-reduced-motion: reduce) {
+    .bb-field .bb-box,
+    .bb-field .bb-box.is-active,
+    .bb-card,
+    .bb-slot.is-filled,
+    .bb-stage.is-hurt,
+    .bb-stage.is-hurt .bb-card {
+      animation: none;
+    }
   }
 }
 
@@ -2056,10 +2185,45 @@
 }
 
 @layer components {
-  .bjt { display: grid; gap: 12px; padding-bottom: 96px; }
-  .bjt summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
-  .bjt-row { display: flex; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 8px; padding: 14px; text-align: left; background: var(--color-paper); border: 1px solid var(--color-line); border-radius: 14px; }
-  .bjt-row:disabled { opacity: 0.55; }
-  .bjt-word { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 8px 14px; background: var(--color-paper); border: 1px solid var(--color-line); border-radius: 14px; }
-  .bjt-passage { white-space: pre-line; padding: 14px; background: var(--color-blush-soft); border-radius: 14px; }
+  .bjt {
+    display: grid;
+    gap: 12px;
+    padding-bottom: 96px;
+  }
+  .bjt summary {
+    cursor: pointer;
+    font-weight: 700;
+    padding: 8px 0;
+  }
+  .bjt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 14px;
+    text-align: left;
+    background: var(--color-paper);
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+  }
+  .bjt-row:disabled {
+    opacity: 0.55;
+  }
+  .bjt-word {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 12px;
+    padding: 8px 14px;
+    background: var(--color-paper);
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+  }
+  .bjt-passage {
+    white-space: pre-line;
+    padding: 14px;
+    background: var(--color-blush-soft);
+    border-radius: 14px;
+  }
 }

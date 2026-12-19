@@ -66,7 +66,7 @@ export type QuizData = {
 };
 
 export type Question = {
-  kind: "choice" | "typing";
+  kind: "choice" | "typing" | "copy";
   label: string;
   prompt: string;
   sub?: string;
@@ -88,6 +88,7 @@ export type Lesson = {
   grammarItems?: GrammarStudyItem[];
   practiceCount: number;
   questions: Question[];
+  copyQuestions?: Question[]; // bước 1: chép lại từ
   typingQuestions?: Question[];
 };
 
@@ -160,38 +161,70 @@ export function isTypedAnswerCorrect(question: Question, input: string, lang: La
   return typed !== "" && question.answers.some((answer) => normalizeTyped(answer, lang) === typed);
 }
 
-function typingQuestion(lang: Lang, word: Word): Question {
-  const explanation = [
+function wordExplanation(word: Word): string {
+  return [
     `${word.text} nghĩa là “${word.vi}”.`,
     word.reading ? `Cách đọc: ${word.reading}.` : "",
     word.partOfSpeech ? `Từ loại: ${word.partOfSpeech}.` : "",
     word.example ? `Ví dụ: ${word.example}` : "",
   ].filter(Boolean).join(" ");
+}
+
+// Bước 1 — hiện từ + nghĩa, người học chép lại đúng từ đó
+function copyQuestion(word: Word): Question {
+  return {
+    kind: "copy",
+    label: "Bước 1 · Chép lại từ để ghi nhớ",
+    prompt: word.text,
+    sub: [word.reading, word.partOfSpeech, word.vi].filter(Boolean).join(" · "),
+    choices: [],
+    answers: [word.text],
+    explanation: wordExplanation(word),
+  };
+}
+
+// Bước 2 — chọn đáp án; xen kẽ "chọn nghĩa" và "chọn từ"
+function choiceQuestion(lang: Lang, word: Word, pickWord: boolean): Question {
+  const sameLang = wordBank.filter((entry) => entry.lang === lang);
+  const explanation = wordExplanation(word);
+  if (pickWord) {
+    return createChoice(
+      "Bước 2 · Chọn từ đúng",
+      word.vi,
+      word.text,
+      sameLang.map((entry) => entry.text),
+      explanation,
+    );
+  }
+  return createChoice(
+    "Bước 2 · Chọn nghĩa đúng",
+    word.text,
+    word.vi,
+    sameLang.map((entry) => entry.vi),
+    explanation,
+    word.reading,
+  );
+}
+
+// Bước 3 — hiện nghĩa tiếng Việt, người học gõ lại từ vựng
+function typingQuestion(lang: Lang, word: Word): Question {
   return {
     kind: "typing",
-    label: "Từ vựng · Gõ đáp án",
+    label: "Bước 3 · Gõ từ vựng theo nghĩa",
     prompt: word.vi,
     sub: lang === "en"
       ? `Gõ từ tiếng Anh · ${word.text.length} ký tự, bắt đầu bằng “${word.text[0]}”`
       : "Gõ từ tiếng Nhật bằng kanji hoặc kana",
     choices: [],
     answers: [word.text, ...(word.reading ? [word.reading] : [])],
-    explanation,
+    explanation: wordExplanation(word),
   };
 }
 
 function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
   const lessonId = `${lang}-vocab-${lessonNumber}`;
-  const questions = shuffle(items).map((word) => {
-    const explanation = [
-      `${word.text} nghĩa là “${word.vi}”.`,
-      word.reading ? `Cách đọc: ${word.reading}.` : "",
-      word.partOfSpeech ? `Từ loại: ${word.partOfSpeech}.` : "",
-      word.example ? `Ví dụ: ${word.example}` : "",
-    ].filter(Boolean).join(" ");
-    const pool = wordBank.filter((entry) => entry.lang === lang).map((entry) => entry.vi);
-    return createChoice("Từ vựng · Chọn nghĩa", word.text, word.vi, pool, explanation, word.reading);
-  });
+  const copyQuestions = shuffle(items).map((word) => copyQuestion(word));
+  const questions = shuffle(items).map((word, index) => choiceQuestion(lang, word, index % 2 === 1));
   const topic = items.slice(0, 2).map((item) => item.text).join(" · ");
   const typingQuestions = shuffle(items).map((word) => typingQuestion(lang, word));
   return {
@@ -212,8 +245,9 @@ function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
       details: [item.partOfSpeech ? `Từ loại: ${item.partOfSpeech}` : "", item.example ? `Ví dụ: ${item.example}` : ""]
         .filter(Boolean).join(" · ") || undefined,
     })),
-    practiceCount: questions.length + typingQuestions.length,
+    practiceCount: copyQuestions.length + questions.length + typingQuestions.length,
     questions,
+    copyQuestions,
     typingQuestions,
   };
 }

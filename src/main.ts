@@ -1388,7 +1388,11 @@ function startPractice(): void {
   grammarStep = 0;
   practiceStartedAt = Date.now();
   practiceLang = lang;
-  questions = [...lesson.questions, ...(lesson.typingQuestions ?? [])];
+  questions = [
+    ...(lesson.copyQuestions ?? []), // bước 1: chép lại từ
+    ...lesson.questions, // bước 2: chọn đáp án
+    ...(lesson.typingQuestions ?? []), // bước 3: gõ từ theo nghĩa
+  ];
   questionIndex = 0;
   correctCount = 0;
   answered = false;
@@ -1416,12 +1420,12 @@ function renderPractice(): void {
       ${question.sub ? `<p class="question-sub">${escapeHtml(question.sub)}</p>` : ""}
       <h1 class="practice-prompt">${escapeHtml(question.prompt)}</h1>
       ${
-        question.kind === "typing"
+        question.kind !== "choice"
           ? `
         <form class="typing-form" id="typing-form" autocomplete="off">
           <input id="typing-input" class="typing-input ${answered ? (lastAnswerCorrect ? "answer-correct" : "answer-incorrect") : ""}"
             value="${answered ? escapeHtml(selectedAnswer) : ""}" ${answered ? "disabled" : ""}
-            placeholder="Gõ đáp án…" autocapitalize="off" autocorrect="off" spellcheck="false" />
+            placeholder="${question.kind === "copy" ? "Chép lại từ…" : "Gõ đáp án…"}" autocapitalize="off" autocorrect="off" spellcheck="false" />
           ${answered ? "" : `<button class="primary-button" type="submit">Kiểm tra</button>`}
         </form>
       `
@@ -1514,7 +1518,7 @@ function answerQuestion(answer: string): void {
   if (answered) return;
   const question = questions[questionIndex];
   lastAnswerCorrect =
-    question.kind === "typing"
+    question.kind !== "choice"
       ? isTypedAnswerCorrect(question, answer, lang)
       : question.answers.includes(answer);
   selectedAnswer = answer;

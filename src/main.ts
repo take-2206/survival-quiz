@@ -9,10 +9,12 @@ import {
   getCustomWords,
   getLesson,
   getLessons,
+  getMySentence,
   getNotebook,
   isTypedAnswerCorrect,
   removeCustomWord,
   removeFromNotebook,
+  setMySentence,
   setQuizData,
   updateWordStudyFields,
   deleteGrammarNote,
@@ -872,7 +874,7 @@ function renderLesson(): void {
     });
   document
     .querySelector<HTMLButtonElement>("#start-practice")!
-    .addEventListener("click", () => startPractice());
+    .addEventListener("click", () => startVocabCards());
   app
     .querySelectorAll<HTMLButtonElement>("[data-edit-study]")
     .forEach((button) => {
@@ -937,6 +939,255 @@ function renderLesson(): void {
     });
   });
   bindSpeakButtons();
+}
+
+// ===== Thẻ học từ vựng: xem cách dùng → tự đặt câu → AI chỉnh sửa & lưu =====
+// Hiện trước phần luyện tập khi bấm "Bắt đầu luyện tập" ở bài từ vựng.
+type SentenceCheck = {
+  correct: boolean;
+  corrected: string;
+  explanation: string;
+  translation: string;
+};
+
+let vocabCardStep = 0;
+
+function usageHint(wordLang: Lang, partOfSpeech?: string): string {
+  const p = (partOfSpeech ?? "").toLocaleLowerCase();
+  const kind = /trạng|phó|adv|副/.test(p)
+    ? "adv"
+    : /tính|adj|形/.test(p)
+      ? "adj"
+      : /động|verb|動/.test(p)
+        ? "verb"
+        : /danh|noun|名/.test(p)
+          ? "noun"
+          : "";
+  const hints: Record<Lang, Record<string, string>> = {
+    en: {
+      noun: "Danh từ: thường đứng sau a / an / the hoặc tính từ, làm chủ ngữ hoặc tân ngữ trong câu.",
+      verb: "Động từ: diễn tả hành động hoặc trạng thái, chia theo thì và chủ ngữ (he/she + s, quá khứ + ed…).",
+      adj: "Tính từ: bổ nghĩa cho danh từ (đứng trước danh từ) hoặc đứng sau be / linking verb.",
+      adv: "Trạng từ: bổ nghĩa cho động từ, tính từ hoặc cả câu; hay đứng cuối câu hoặc ngay trước từ được bổ nghĩa.",
+    },
+    ja: {
+      noun: "Danh từ: thường đi với trợ từ は・が・を để làm chủ ngữ hoặc tân ngữ.",
+      verb: "Động từ: chú ý dạng chia (ます形・て形・ない形…) và trợ từ đi kèm khi đặt câu.",
+      adj: "Tính từ: đứng trước danh từ để bổ nghĩa; chú ý tính từ đuôi い và đuôi な chia khác nhau.",
+      adv: "Phó từ: bổ nghĩa cho động từ hoặc tính từ, thường đứng ngay trước từ được bổ nghĩa.",
+    },
+  };
+  return (
+    hints[wordLang][kind] ??
+    "Đọc kỹ câu ví dụ và chú ý những từ đứng trước, đứng sau từ này để biết cách dùng."
+  );
+}
+
+function sentenceResultHtml(entry: {
+  correct?: boolean;
+  corrected?: string;
+  explanation?: string;
+  translation?: string;
+}, wordLang: Lang): string {
+  if (entry.correct === undefined || !entry.corrected) return "";
+  return `
+    <section class="answer-feedback ${entry.correct ? "feedback-correct" : "feedback-wrong"}" id="sentence-result">
+      <strong>${entry.correct ? "Câu của bạn đúng rồi! ✨" : "AI gợi ý sửa lại ✏️"}</strong>
+      <p class="grammar-example">${escapeHtml(entry.corrected)}
+        <button class="speak-word-button" type="button" data-speak-text="${escapeHtml(entry.corrected)}" data-speak-lang="${wordLang}" aria-label="Nghe câu">🔊 Nghe</button>
+      </p>
+      ${entry.translation ? `<p class="grammar-translation">${escapeHtml(entry.translation)}</p>` : ""}
+      ${entry.explanation ? `<p>${escapeHtml(entry.explanation)}</p>` : ""}
+      ${entry.correct ? "" : `<button class="secondary-button" type="button" id="use-corrected">Dùng câu đã sửa</button>`}
+    </section>
+  `;
+}
+
+async function requestSentenceCheck(
+  wordLang: Lang,
+  term: string,
+  meaning: string,
+  sentence: string,
+): Promise<SentenceCheck> {
+  const res = await fetch("/api/check-sentence", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ lang: wordLang, term, meaning, sentence }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    result?: SentenceCheck;
+    error?: string;
+  };
+  if (!res.ok || !data.result) throw new Error(data.error ?? "Không gọi được AI.");
+  return data.result;
+}
+
+function startVocabCards(): void {
+  if (!lesson) return;
+  if (lesson.course !== "vocab" || !lesson.studyItems?.length) return startPractice();
+  vocabCardStep = 0;
+  renderVocabCards();
+  window.scrollTo(0, 0);
+}
+
+function renderVocabCards(): void {
+  if (!lesson?.studyItems?.length) return startPractice();
+  const items = lesson.studyItems;
+  const total = items.length;
+  const step = Math.min(Math.max(vocabCardStep, 0), total - 1);
+  const item = items[step];
+  const wordLang = item.lang;
+  const isLast = step === total - 1;
+  const saved = getMySentence(wordLang, item.term);
+
+  app.innerHTML = `
+    <header class="page-header">
+      <button class="back-button" id="back">${step === 0 ? "← Danh sách từ" : "← Từ trước"}</button>
+      <span class="header-tag">${escapeHtml(lesson.title)}</span>
+    </header>
+    <div class="practice-progress"><span style="width:${Math.round(((step + 1) / total) * 100)}%"></span></div>
+    <div class="question-count">TỪ ${step + 1} <span>/ ${total}</span></div>
+    <article class="lesson-content vocab-card">
+      <p class="eyebrow">THẺ TỪ VỰNG</p>
+      <h1 class="vocab-card-term">${escapeHtml(item.term)}</h1>
+      <div class="vocab-card-meta">
+        ${item.reading ? `<span class="vocab-card-reading">${escapeHtml(item.reading)}</span>` : ""}
+        ${item.partOfSpeech ? `<span class="vocab-card-pos">${escapeHtml(item.partOfSpeech)}</span>` : ""}
+        <button class="speak-word-button" type="button" data-speak-text="${escapeHtml(item.term)}" data-speak-lang="${wordLang}" aria-label="Nghe phát âm ${escapeHtml(item.term)}">🔊 Nghe</button>
+      </div>
+      <section class="explanation-block">
+        <h2>💡 Ý nghĩa</h2>
+        <p><strong>${escapeHtml(item.meaning)}</strong></p>
+      </section>
+      <section class="examples-block">
+        <h2>✍️ Cách sử dụng</h2>
+        <p class="vocab-usage-hint">${escapeHtml(usageHint(wordLang, item.partOfSpeech))}</p>
+        ${
+          item.example
+            ? `<p class="grammar-example">${highlightText(item.example, item.term)}
+            <button class="speak-word-button" type="button" data-speak-text="${escapeHtml(item.example)}" data-speak-lang="${wordLang}" aria-label="Nghe câu ví dụ">🔊 Nghe</button></p>`
+            : `<p class="study-hint">Từ này chưa có câu ví dụ — hãy tự đặt một câu ở bên dưới nhé.</p>`
+        }
+      </section>
+      <section class="sentence-box">
+        <h2>📝 Tự đặt câu ví dụ</h2>
+        <p class="sentence-hint">Đặt một câu của riêng bạn với từ “${escapeHtml(item.term)}”. AI sẽ chỉnh sửa giúp và câu của bạn được lưu lại.</p>
+        <textarea id="my-sentence" rows="3" maxlength="300" placeholder="Viết câu của bạn ở đây…" autocapitalize="off" spellcheck="false">${escapeHtml(saved?.mine ?? "")}</textarea>
+        <div class="sentence-actions">
+          <button class="primary-button" id="check-sentence" type="button">🤖 Nhờ AI chỉnh sửa</button>
+          <button class="secondary-button" id="save-sentence" type="button">Lưu</button>
+          <span class="study-edit-status" id="sentence-status" aria-live="polite">${saved ? "Đã lưu." : ""}</span>
+        </div>
+        <div id="sentence-result-slot">${saved ? sentenceResultHtml(saved, wordLang) : ""}</div>
+      </section>
+      <div class="lesson-action">
+        <span>${isLast ? `${lesson.practiceCount} câu luyện tập đang chờ` : `Còn ${total - step - 1} từ nữa`}</span>
+        <div class="lesson-buttons">
+          <button class="secondary-button" id="skip-cards" type="button">Bỏ qua</button>
+          <button class="primary-button" id="cards-next">${isLast ? "Bắt đầu luyện tập" : "Từ tiếp theo"} <span>→</span></button>
+        </div>
+      </div>
+    </article>
+  `;
+
+  const input = document.querySelector<HTMLTextAreaElement>("#my-sentence")!;
+  const status = document.querySelector<HTMLSpanElement>("#sentence-status")!;
+  const slot = document.querySelector<HTMLDivElement>("#sentence-result-slot")!;
+  const checkButton = document.querySelector<HTMLButtonElement>("#check-sentence")!;
+  const setStatus = (text: string, isError = false): void => {
+    status.textContent = text;
+    status.className = isError ? "study-edit-status is-error" : "study-edit-status";
+  };
+
+  const bindResult = (): void => {
+    bindSpeakButtons();
+    document.querySelector<HTMLButtonElement>("#use-corrected")?.addEventListener("click", () => {
+      const current = getMySentence(wordLang, item.term);
+      if (!current?.corrected) return;
+      input.value = current.corrected;
+      setMySentence(wordLang, item.term, { ...current, mine: current.corrected, correct: true, updatedAt: Date.now() });
+      slot.innerHTML = sentenceResultHtml({ ...current, correct: true }, wordLang);
+      setStatus("Đã lưu câu đã sửa.");
+      bindResult();
+    });
+  };
+  bindResult();
+
+  // Lưu câu của người học; nếu câu đổi so với lần AI chấm trước thì bỏ kết quả cũ
+  const saveDraft = (): boolean => {
+    const value = input.value.trim();
+    const current = getMySentence(wordLang, item.term);
+    if (!value) {
+      if (current) setMySentence(wordLang, item.term, null);
+      slot.innerHTML = "";
+      return true;
+    }
+    if (current && current.mine === value) return true;
+    const ok = setMySentence(wordLang, item.term, { mine: value, updatedAt: Date.now() });
+    if (ok) slot.innerHTML = "";
+    return ok;
+  };
+
+  document.querySelector<HTMLButtonElement>("#save-sentence")!.addEventListener("click", () => {
+    const ok = saveDraft();
+    setStatus(
+      ok
+        ? input.value.trim()
+          ? "Đã lưu."
+          : "Đã xóa câu."
+        : "Không lưu được: trình duyệt đang tắt bộ nhớ cục bộ.",
+      !ok,
+    );
+  });
+
+  checkButton.addEventListener("click", async () => {
+    const sentence = input.value.trim();
+    if (!sentence) {
+      setStatus("Hãy viết câu của bạn trước đã nhé.", true);
+      input.focus();
+      return;
+    }
+    checkButton.disabled = true;
+    setStatus("AI đang đọc câu của bạn…");
+    try {
+      const result = await requestSentenceCheck(wordLang, item.term, item.meaning, sentence);
+      const entry = { mine: sentence, ...result, updatedAt: Date.now() };
+      const ok = setMySentence(wordLang, item.term, entry);
+      slot.innerHTML = sentenceResultHtml(entry, wordLang);
+      bindResult();
+      setStatus(ok ? "Đã lưu câu của bạn cùng bản AI chỉnh sửa." : "AI đã chấm xong nhưng trình duyệt không cho lưu.", !ok);
+    } catch (error) {
+      saveDraft();
+      setStatus(error instanceof Error ? `${error.message} Câu của bạn vẫn được lưu.` : "Không gọi được AI.", true);
+    } finally {
+      checkButton.disabled = false;
+    }
+  });
+
+  document.querySelector<HTMLButtonElement>("#back")!.addEventListener("click", () => {
+    saveDraft();
+    if (step === 0) {
+      renderLesson();
+      return;
+    }
+    vocabCardStep = step - 1;
+    renderVocabCards();
+    window.scrollTo(0, 0);
+  });
+  document.querySelector<HTMLButtonElement>("#cards-next")!.addEventListener("click", () => {
+    saveDraft();
+    if (isLast) {
+      startPractice();
+      return;
+    }
+    vocabCardStep = step + 1;
+    renderVocabCards();
+    window.scrollTo(0, 0);
+  });
+  document.querySelector<HTMLButtonElement>("#skip-cards")!.addEventListener("click", () => {
+    saveDraft();
+    startPractice();
+  });
 }
 
 // Bài ngữ pháp: xem trước danh sách -> học từng mẫu -> luyện tập

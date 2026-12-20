@@ -2227,3 +2227,73 @@
     border-radius: 14px;
   }
 }
+
+/* ===== Thẻ học từ vựng + tự đặt câu ===== */
+.vocab-card-term {
+  font-size: clamp(2.2rem, 9vw, 3.2rem);
+  line-height: 1.1;
+  margin: 4px 0 10px;
+  word-break: break-word;
+}
+.vocab-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.vocab-card-reading {
+  font-size: 1.1rem;
+  opacity: 0.75;
+}
+.vocab-card-pos {
+  padding: 2px 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #6a4cc2;
+  background: rgba(106, 76, 194, 0.1);
+}
+.vocab-usage-hint {
+  margin: 0 0 6px;
+  line-height: 1.65;
+}
+.sentence-box {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 2px dashed rgba(0, 0, 0, 0.15);
+}
+.sentence-box h2 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+.sentence-hint {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  opacity: 0.75;
+}
+.sentence-box textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 2px solid rgba(0, 0, 0, 0.18);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: max(16px, 1.05rem);
+  line-height: 1.6;
+  resize: vertical;
+}
+.sentence-box textarea:focus {
+  outline: none;
+  border-color: #6a4cc2;
+  box-shadow: 0 0 0 3px rgba(106, 76, 194, 0.2);
+}
+.sentence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}

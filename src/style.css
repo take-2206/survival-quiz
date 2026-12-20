@@ -2373,3 +2373,41 @@
   border-color: #6a4cc2;
   box-shadow: 0 0 0 3px rgba(106, 76, 194, 0.2);
 }
+
+/* ===== Ghi chú ngữ pháp: chỉ hiện khi đã có ===== */
+.note-block {
+  margin-top: 18px;
+}
+.note-text {
+  margin: 6px 0 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.note-editor {
+  margin-top: 10px;
+}
+.note-editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 2px solid rgba(0, 0, 0, 0.18);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: max(16px, 1.05rem);
+  line-height: 1.6;
+  resize: vertical;
+}
+.note-editor textarea:focus {
+  outline: none;
+  border-color: #6a4cc2;
+  box-shadow: 0 0 0 3px rgba(106, 76, 194, 0.2);
+}
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}

@@ -2297,3 +2297,79 @@
   gap: 10px;
   margin-top: 10px;
 }
+
+/* ===== Cách dùng do người học tự thêm ===== */
+.my-usage-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.my-usage-list:empty {
+  display: none;
+}
+.my-usage-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-left: 4px solid #6a4cc2;
+  border-radius: 8px;
+  background: rgba(106, 76, 194, 0.08);
+  line-height: 1.55;
+}
+.my-usage-list li span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.remove-usage-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.remove-usage-button:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+}
+.add-usage-button {
+  margin-top: 10px;
+  padding: 8px 16px;
+  border: 2px dashed #6a4cc2;
+  border-radius: 999px;
+  background: transparent;
+  color: #6a4cc2;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.add-usage-button:hover {
+  background: rgba(106, 76, 194, 0.1);
+}
+.add-usage-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.add-usage-form input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 2px solid rgba(0, 0, 0, 0.18);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: max(16px, 1rem);
+}
+.add-usage-form input:focus {
+  outline: none;
+  border-color: #6a4cc2;
+  box-shadow: 0 0 0 3px rgba(106, 76, 194, 0.2);
+}

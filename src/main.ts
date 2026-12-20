@@ -10,11 +10,13 @@ import {
   getLesson,
   getLessons,
   getMySentence,
+  getMyUsages,
   getNotebook,
   isTypedAnswerCorrect,
   removeCustomWord,
   removeFromNotebook,
   setMySentence,
+  setMyUsages,
   setQuizData,
   updateWordStudyFields,
   deleteGrammarNote,
@@ -1068,6 +1070,8 @@ function renderVocabCards(): void {
             <button class="speak-word-button" type="button" data-speak-text="${escapeHtml(item.example)}" data-speak-lang="${wordLang}" aria-label="Nghe câu ví dụ">🔊 Nghe</button></p>`
             : `<p class="study-hint">Từ này chưa có câu ví dụ — hãy tự đặt một câu ở bên dưới nhé.</p>`
         }
+        <ul class="my-usage-list" id="my-usage-list"></ul>
+        <div id="usage-add-slot"></div>
       </section>
       <section class="sentence-box">
         <h2>📝 Tự đặt câu ví dụ</h2>
@@ -1112,6 +1116,67 @@ function renderVocabCards(): void {
     });
   };
   bindResult();
+
+  // ＋ Thêm cách dùng: người học tự ghi chú cách dùng của riêng mình
+  const MAX_USAGES = 10;
+  const usageList = document.querySelector<HTMLUListElement>("#my-usage-list")!;
+  const usageSlot = document.querySelector<HTMLDivElement>("#usage-add-slot")!;
+  let usages = getMyUsages(wordLang, item.term);
+  const persistUsages = (): void => {
+    if (!setMyUsages(wordLang, item.term, usages)) {
+      usageSlot.insertAdjacentHTML(
+        "beforeend",
+        `<span class="study-edit-status is-error">Không lưu được: trình duyệt đang tắt bộ nhớ cục bộ.</span>`,
+      );
+    }
+  };
+  const showAddButton = (): void => {
+    usageSlot.innerHTML =
+      usages.length >= MAX_USAGES
+        ? `<small class="study-hint">Đã đủ ${MAX_USAGES} cách dùng.</small>`
+        : `<button class="add-usage-button" id="add-usage" type="button" aria-label="Thêm cách dùng">＋ Thêm cách dùng của bạn</button>`;
+    usageSlot.querySelector<HTMLButtonElement>("#add-usage")?.addEventListener("click", showAddForm);
+  };
+  const drawUsages = (): void => {
+    usageList.innerHTML = usages
+      .map(
+        (text, index) => `
+        <li><span>${escapeHtml(text)}</span>
+          <button class="remove-usage-button" type="button" data-remove-usage="${index}" aria-label="Xóa cách dùng này">✕</button>
+        </li>`,
+      )
+      .join("");
+    usageList.querySelectorAll<HTMLButtonElement>("[data-remove-usage]").forEach((button) => {
+      button.addEventListener("click", () => {
+        usages.splice(Number(button.dataset.removeUsage), 1);
+        persistUsages();
+        drawUsages();
+        showAddButton();
+      });
+    });
+  };
+  function showAddForm(): void {
+    usageSlot.innerHTML = `
+      <form class="add-usage-form" id="add-usage-form" autocomplete="off">
+        <input id="usage-input" maxlength="200" placeholder="Ví dụ: hay đi với giới từ at / dùng khi nói về cảm xúc…" />
+        <button class="primary-button" type="submit">Thêm</button>
+        <button class="secondary-button" type="button" id="cancel-usage">Hủy</button>
+      </form>`;
+    const usageInput = usageSlot.querySelector<HTMLInputElement>("#usage-input")!;
+    usageInput.focus();
+    usageSlot.querySelector<HTMLFormElement>("#add-usage-form")!.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = usageInput.value.trim();
+      if (!value) return;
+      usages.push(value);
+      persistUsages();
+      drawUsages();
+      showAddForm(); // giữ ô nhập mở để thêm tiếp
+    });
+    usageSlot.querySelector<HTMLButtonElement>("#cancel-usage")!.addEventListener("click", showAddButton);
+  }
+  drawUsages();
+  showAddButton();
 
   // Lưu câu của người học; nếu câu đổi so với lần AI chấm trước thì bỏ kết quả cũ
   const saveDraft = (): boolean => {

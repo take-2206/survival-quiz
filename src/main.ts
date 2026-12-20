@@ -1317,16 +1317,9 @@ function renderGrammarLesson(): void {
         `
             : `<p class="study-hint">Mẫu này chưa có câu ví dụ.</p>`
         }
+        <div id="note-add-slot"></div>
       </section>
-      <section class="note-block">
-        <h2>📝 Ghi chú của tôi</h2>
-        <p class="note-hint">Ghi cách phân biệt mẫu này với mẫu gần nghĩa, hoặc mẹo nhớ của riêng bạn.</p>
-        <textarea id="grammar-note" rows="4" maxlength="1000" placeholder="Ví dụ: khác với ～ということもあって ở chỗ …">${escapeHtml(getGrammarNote(item.lang, item.pattern))}</textarea>
-        <div class="note-actions">
-          <button class="secondary-button" id="save-note" type="button">Lưu ghi chú</button>
-          <span class="study-edit-status" id="note-status" aria-live="polite"></span>
-        </div>
-      </section>
+      <div id="note-view-slot"></div>
       <div class="lesson-action">
         <span>${isLast ? `${lesson.practiceCount} câu luyện tập đang chờ` : `Còn ${total - step} ngữ pháp nữa`}</span>
         <div class="lesson-buttons">
@@ -1344,31 +1337,97 @@ function renderGrammarLesson(): void {
     ${body}
   `;
 
-  const noteInput =
-    document.querySelector<HTMLTextAreaElement>("#grammar-note");
-  const noteStatus = document.querySelector<HTMLSpanElement>("#note-status");
+  // Ghi chú của tôi: có ghi chú mới hiện khối "Ghi chú của tôi"; chưa có thì ẩn,
+  // chỉ còn nút ＋ Thêm ghi chú trong khối "Cách dùng · Ví dụ".
+  const addSlot = document.querySelector<HTMLDivElement>("#note-add-slot");
+  const viewSlot = document.querySelector<HTMLDivElement>("#note-view-slot");
   let savedNote = item ? getGrammarNote(item.lang, item.pattern) : "";
-  const saveNote = (): void => {
-    if (!item || !noteInput) return;
-    const value = noteInput.value.trim();
-    if (value === savedNote) return;
+  let editing = false;
+  let noteMessage = "";
+  let noteError = false;
+  const persistNote = (value: string): boolean => {
+    if (!item) return false;
     const ok = setGrammarNote(item.lang, item.pattern, value);
     if (ok) savedNote = value;
-    if (noteStatus) {
-      noteStatus.textContent = ok
-        ? value
-          ? "Đã lưu."
-          : "Đã xóa ghi chú."
-        : "Không lưu được: trình duyệt đang tắt bộ nhớ cục bộ.";
-      noteStatus.className = ok
-        ? "study-edit-status"
-        : "study-edit-status is-error";
-    }
+    noteMessage = ok
+      ? value
+        ? "Đã lưu."
+        : "Đã xóa ghi chú."
+      : "Không lưu được: trình duyệt đang tắt bộ nhớ cục bộ.";
+    noteError = !ok;
+    return ok;
   };
-  document
-    .querySelector<HTMLButtonElement>("#save-note")
-    ?.addEventListener("click", saveNote);
-  noteInput?.addEventListener("blur", saveNote);
+  const drawNote = (): void => {
+    if (!item || !addSlot || !viewSlot) return;
+    const status = noteMessage
+      ? `<span class="study-edit-status${noteError ? " is-error" : ""}" aria-live="polite">${escapeHtml(noteMessage)}</span>`
+      : "";
+    if (editing) {
+      addSlot.innerHTML = `
+        <div class="note-editor">
+          <p class="note-hint">Ghi cách phân biệt mẫu này với mẫu gần nghĩa, hoặc mẹo nhớ của riêng bạn.</p>
+          <textarea id="grammar-note" rows="4" maxlength="1000" placeholder="Ví dụ: khác với ～ということもあって ở chỗ …">${escapeHtml(savedNote)}</textarea>
+          <div class="note-actions">
+            <button class="primary-button" id="save-note" type="button">Lưu ghi chú</button>
+            <button class="secondary-button" id="cancel-note" type="button">Hủy</button>
+            ${status}
+          </div>
+        </div>`;
+    } else if (!savedNote) {
+      addSlot.innerHTML = `<button class="add-usage-button" id="add-note" type="button" aria-label="Thêm ghi chú">＋ Thêm ghi chú</button>${status}`;
+    } else {
+      addSlot.innerHTML = "";
+    }
+    viewSlot.innerHTML =
+      savedNote && !editing
+        ? `
+        <section class="note-block">
+          <h2>📝 Ghi chú của tôi</h2>
+          <p class="note-text">${escapeHtml(savedNote)}</p>
+          <div class="note-actions">
+            <button class="secondary-button" id="edit-note" type="button">Sửa</button>
+            <button class="secondary-button" id="delete-note" type="button">Xóa</button>
+            ${status}
+          </div>
+        </section>`
+        : "";
+
+    const textarea = addSlot.querySelector<HTMLTextAreaElement>("#grammar-note");
+    textarea?.focus();
+    textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+    document.querySelector("#add-note")?.addEventListener("click", () => {
+      editing = true;
+      noteMessage = "";
+      drawNote();
+    });
+    document.querySelector("#edit-note")?.addEventListener("click", () => {
+      editing = true;
+      noteMessage = "";
+      drawNote();
+    });
+    document.querySelector("#cancel-note")?.addEventListener("click", () => {
+      editing = false;
+      noteMessage = "";
+      drawNote();
+    });
+    document.querySelector("#save-note")?.addEventListener("click", () => {
+      const ok = persistNote(textarea?.value.trim() ?? "");
+      if (ok) editing = false;
+      drawNote();
+    });
+    document.querySelector("#delete-note")?.addEventListener("click", () => {
+      if (persistNote("")) editing = false;
+      drawNote();
+    });
+  };
+  // Lưu nốt ghi chú đang soạn dở khi rời khỏi mẫu câu
+  const saveNote = (): void => {
+    if (!item || !editing) return;
+    const textarea = document.querySelector<HTMLTextAreaElement>("#grammar-note");
+    const value = textarea?.value.trim() ?? savedNote;
+    if (value !== savedNote) persistNote(value);
+  };
+  drawNote();
 
   document
     .querySelector<HTMLButtonElement>("#back")!

@@ -954,3 +954,36 @@ export function setMySentence(lang: Lang, term: string, entry: MySentence | null
     return false;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Cách sử dụng do người học tự thêm cho từng từ — lưu cục bộ          */
+/* ------------------------------------------------------------------ */
+
+const USAGE_KEY = "survival-quiz-my-usages";
+
+function readUsages(): Record<string, string[]> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(USAGE_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getMyUsages(lang: Lang, term: string): string[] {
+  const list = readUsages()[`${lang}:${term}`];
+  return Array.isArray(list) ? list.filter((item) => typeof item === "string") : [];
+}
+
+// Trả về false nếu trình duyệt không cho lưu
+export function setMyUsages(lang: Lang, term: string, list: string[]): boolean {
+  try {
+    const all = readUsages();
+    if (list.length) all[`${lang}:${term}`] = list;
+    else delete all[`${lang}:${term}`];
+    localStorage.setItem(USAGE_KEY, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
+}

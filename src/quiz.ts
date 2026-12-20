@@ -84,7 +84,7 @@ export type Lesson = {
   subtitle: string;
   explanation: string;
   examples: string[];
-  studyItems?: { id: number; lang: Lang; term: string; reading?: string; meaning: string; details?: string }[];
+  studyItems?: { id: number; lang: Lang; term: string; reading?: string; meaning: string; details?: string; partOfSpeech?: string; example?: string }[];
   grammarItems?: GrammarStudyItem[];
   practiceCount: number;
   questions: Question[];
@@ -244,6 +244,8 @@ function vocabLesson(lang: Lang, items: Word[], lessonNumber: number): Lesson {
       meaning: item.vi,
       details: [item.partOfSpeech ? `Từ loại: ${item.partOfSpeech}` : "", item.example ? `Ví dụ: ${item.example}` : ""]
         .filter(Boolean).join(" · ") || undefined,
+      partOfSpeech: item.partOfSpeech,
+      example: item.example,
     })),
     practiceCount: copyQuestions.length + questions.length + typingQuestions.length,
     questions,
@@ -910,4 +912,45 @@ export function updateWordStudyFields(input: { id: number; lang: Lang; vi: strin
     return { ...word, vi: nextVi };
   });
   rebuildCourses();
+}
+/* ------------------------------------------------------------------ */
+/* Câu ví dụ do người học tự đặt (kèm bản AI chỉnh sửa) — lưu cục bộ   */
+/* ------------------------------------------------------------------ */
+
+const SENTENCE_KEY = "survival-quiz-my-sentences";
+
+export type MySentence = {
+  mine: string; // câu người học tự đặt
+  correct?: boolean; // AI đánh giá câu gốc đúng hay không
+  corrected?: string; // câu đã được AI chỉnh sửa
+  explanation?: string;
+  translation?: string;
+  updatedAt: number;
+};
+
+function readSentences(): Record<string, MySentence> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SENTENCE_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, MySentence>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getMySentence(lang: Lang, term: string): MySentence | undefined {
+  const entry = readSentences()[`${lang}:${term}`];
+  return entry && typeof entry.mine === "string" ? entry : undefined;
+}
+
+// entry = null → xóa. Trả về false nếu trình duyệt không cho lưu.
+export function setMySentence(lang: Lang, term: string, entry: MySentence | null): boolean {
+  try {
+    const all = readSentences();
+    if (entry) all[`${lang}:${term}`] = entry;
+    else delete all[`${lang}:${term}`];
+    localStorage.setItem(SENTENCE_KEY, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
 }
